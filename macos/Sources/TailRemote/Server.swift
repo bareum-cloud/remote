@@ -86,13 +86,14 @@ actor HostHTTPServer {
     typealias DownloadLookup = @Sendable (String) async -> (url: URL, name: String)?
     typealias TailscaleProxyVerifier = @Sendable (_ clientIP: String, _ clientPort: UInt16, _ serverPort: UInt16) -> Bool
 
+    var bareum = BareumGateState() // Bareum
     private let listener: TailHTTPServer
     private let pacer: HTTPTransferPacer
     private var directListener: TailHTTPServer?
     private var directTask: Task<Void, Never>?
     private let directAdvertiser = DirectNetworkAdvertiser()
     var directConfig = DirectNetworkConfig()
-    private var directBoundPort: UInt16 = 0
+    private(set) var directBoundPort: UInt16 = 0 // Bareum
     private var directGeneration: UInt64 = 0
     var authFailures: [String: [Date]] = [:]
 
@@ -253,7 +254,7 @@ actor HostHTTPServer {
         }
 
         // Start the new listener before stopping the existing one.
-        let newServer = TailHTTPServer(host: "0.0.0.0", port: config.port, reuse: true, pacer: pacer)
+        let newServer = TailHTTPServer(host: config.port == 0 ? "127.0.0.1" : "0.0.0.0", port: config.port, reuse: true, pacer: pacer) // Bareum
         let newTask = Task {
             do { try await newServer.run { request in await self.httpResponseDirect(to: request) } }
             catch is CancellationError { }
@@ -326,6 +327,7 @@ actor HostHTTPServer {
         guard local || isVerifiedRemote else {
             return .error("Unknown host.", status: 403)
         }
+        if let blocked = bareumGate(local: local) { return blocked } // Bareum
         if !local && !remoteAvailable {
             if request.path.hasPrefix("/api/") && request.method != "GET",
                !originMatches(headers["origin"], expected: origin) {

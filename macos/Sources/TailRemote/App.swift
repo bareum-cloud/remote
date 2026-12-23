@@ -95,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
 
         let defaults = UserDefaults.standard
-        if !uiTestMode && !defaults.bool(forKey: "ConfiguredLoginItem") {
+        if BareumGateState.allowsPublication && !uiTestMode && !defaults.bool(forKey: "ConfiguredLoginItem") { // Bareum
             let loginItem = SMAppService.mainApp
             do {
                 if loginItem.status != .enabled && loginItem.status != .requiresApproval {
@@ -193,8 +193,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.mainWindow?.model.refreshLocal()
                 }
                 self.updater.startAutomaticChecks()
-                self.startTailnetObservers()
-                await self.connectTailnet()
+                if BareumGateState.allowsPublication { // Bareum
+                    self.startTailnetObservers() // Bareum
+                    await self.connectTailnet() // Bareum
+                } // Bareum
             } catch {
                 self.startupError = error.localizedDescription
             }
@@ -268,6 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func syncTailnetStatus(logErrors: Bool = false) async {
+        guard BareumGateState.allowsPublication else { return } // Bareum
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
         if UITestHarness.isEnabled(CommandLine.arguments) { return }
         #endif

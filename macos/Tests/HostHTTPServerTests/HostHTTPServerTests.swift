@@ -62,6 +62,7 @@ final class HostHTTPServerTests: XCTestCase {
         }, downloadLookup: { token in
             token == "known" ? (download, "文件 café.png") : nil
         }, tailscaleProxyVerifier: { _, _, _ in true })
+        await server.useUpstreamBehavior() // Bareum
         let instance = server!
         task = Task { try await instance.run() }
         try await instance.waitUntilListening()
@@ -155,6 +156,7 @@ final class HostHTTPServerTests: XCTestCase {
             pacer: pacer,
             localKey: server.localKey
         )
+        await instance.useUpstreamBehavior() // Bareum
         let serverTask = Task { try await instance.run() }
         do {
             try await instance.waitUntilListening()
@@ -388,6 +390,7 @@ final class HostHTTPServerTests: XCTestCase {
             createUpload: { _, _, _, _, _, _ in throw SocketFailure("unused") },
             downloadLookup: { _ in nil }
         )
+        await strictServer.useUpstreamBehavior() // Bareum
         let strictTask = Task { try await strictServer.run() }
         defer { strictTask.cancel() }
         try await strictServer.waitUntilListening()
@@ -427,6 +430,7 @@ final class HostHTTPServerTests: XCTestCase {
                 return true
             }
         )
+        await verifiedServer.useUpstreamBehavior() // Bareum
         let verifiedTask = Task { try await verifiedServer.run() }
         defer { verifiedTask.cancel() }
         try await verifiedServer.waitUntilListening()

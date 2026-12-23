@@ -57,6 +57,7 @@ final class LocalManagementAuthTests: XCTestCase {
             downloadLookup: { _ in nil },
             localKeyURL: keyURL
         )
+        await server.useUpstreamBehavior() // Bareum
         let runTask = Task { try await server.run() }
         defer { runTask.cancel() }
 

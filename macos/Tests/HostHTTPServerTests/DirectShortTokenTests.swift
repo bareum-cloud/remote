@@ -27,6 +27,7 @@ final class DirectShortTokenTests: XCTestCase {
             },
             downloadLookup: { _ in nil }
         )
+        await server.useUpstreamBehavior() // Bareum
         runTask = Task { try await server.run() }
         try await server.waitUntilListening()
     }

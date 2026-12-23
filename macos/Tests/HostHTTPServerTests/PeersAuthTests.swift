@@ -135,6 +135,7 @@ final class PeersAuthTests: XCTestCase {
                 proxyGate.lock.withLock { proxyGate.trusted }
             }
         )
+        await srv.useUpstreamBehavior() // Bareum
         server = srv
         await srv.setRemoteURL(URL(string: "https://mac.ts.net:7443")!)
         runTask = Task { try await srv.run() }

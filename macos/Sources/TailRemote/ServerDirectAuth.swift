@@ -22,6 +22,7 @@ extension HostHTTPServer {
         // client-supplied X-Forwarded-Proto or X-Forwarded-For headers.
         let origin = "http://" + host
         let peerIP = request.clientIP
+        if let blocked = bareumGate(local: false) { return blocked } // Bareum
 
         // Short QR/link bootstrap: GET /T/<token> or /t/<token> sets HttpOnly cookie and redirects to /.
         if request.method == "GET",

@@ -46,6 +46,7 @@ final class HostHTTPServerServeAvailabilityTests: XCTestCase {
             downloadLookup: { _ in nil },
             tailscaleProxyVerifier: { _, _, _ in true }
         )
+        await server.useUpstreamBehavior() // Bareum
         let instance = server!
         task = Task { try await instance.run() }
         try await instance.waitUntilListening()

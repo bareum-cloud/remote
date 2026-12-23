@@ -177,6 +177,7 @@ final class DirectSameDeviceTests: XCTestCase {
             createUpload: { _, _, _, _, _, _ in throw PlatformError("unused", status: 500) },
             downloadLookup: { _ in nil }
         )
+        await srv.useUpstreamBehavior() // Bareum
         server = srv
         runTask = Task { try await srv.run() }
         try await srv.waitUntilListening()
