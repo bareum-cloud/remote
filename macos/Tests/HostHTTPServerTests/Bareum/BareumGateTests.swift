@@ -17,7 +17,7 @@ final class BareumGateTests: XCTestCase {
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-        try Data("<title>Fixture</title>".utf8).write(to: root.appendingPathComponent("index.html"))
+        try Data("<title>Fixture</title><script></script>".utf8).write(to: root.appendingPathComponent("index.html"))
         try Data("/* fixture */".utf8).write(to: root.appendingPathComponent("style.css"))
         let translations = root.appendingPathComponent("i18n")
         try FileManager.default.createDirectory(at: translations, withIntermediateDirectories: false)
@@ -29,9 +29,9 @@ final class BareumGateTests: XCTestCase {
                 handlerCalls.withLock { $0 += 1 }
                 if request.path == BareumStatus.path,
                    let response = try await BareumStatusMonitor.shared.response(to: request) { return response }
-                return try .json(["fixture": true])
+                return try .json(["fixture": true, "sessionID": "fixture"])
             },
-            createUpload: { _, _, _, _, _, _ in throw SocketFailure("fixture upload") },
+            createUpload: { _, _, _, _, _, _ in (file, nil, "fixture", nil) },
             downloadLookup: { _ in (file, "sample.css") },
             tailscaleProxyVerifier: { [verifiedProxy] _, _, _ in verifiedProxy.withLock { $0 } }
         )
@@ -57,12 +57,12 @@ final class BareumGateTests: XCTestCase {
 
     private func request(
         _ method: String, _ path: String, lane: Lane, authenticated: Bool = true,
-        authority: String? = nil, extraHeaders: [String] = []
+        authority: String? = nil, extraHeaders: [String] = [], body: String = ""
     ) throws -> WireResponse {
         let port = lane == .lan ? lanPort : localPort
         let host = authority ?? (lane == .tailnet ? proxyHost : "127.0.0.1:\(port)")
         let origin = (lane == .tailnet ? "https://" : "http://") + host
-        var headers = ["Host: \(host)", "Origin: \(origin)", "Content-Length: 0"]
+        var headers = ["Host: \(host)", "Origin: \(origin)", "Content-Length: \(body.utf8.count)"]
         if !extraHeaders.contains(where: { $0.lowercased().hasPrefix("connection:") }) {
             headers.append("Connection: close")
         }
@@ -76,7 +76,7 @@ final class BareumGateTests: XCTestCase {
         headers.append(contentsOf: extraHeaders)
         let wire = (["\(method) \(path) HTTP/1.1"] + headers).joined(separator: "\r\n") + "\r\n\r\n"
         let client = try TCPClient(port: port)
-        try client.write(wire)
+        try client.write(wire + body)
         return try client.response(head: method == "HEAD")
     }
 
@@ -248,4 +248,73 @@ final class BareumGateTests: XCTestCase {
         XCTAssertTrue(stale.headers["set-cookie"]?.hasPrefix("bareum-remote-lan=;") == true)
     }
 
+    private enum Credential: CaseIterable { case valid, missing, wrong, empty, previous }
+    private func prepare(_ code: String, require: Bool = true) async {
+        // 첫 시험은 원격을 닫은 서버에서 실행한다.
+    }
+
+    private func matrix(_ lane: Lane, require: Bool = true) async throws {
+        verifiedProxy.withLock { $0 = lane == .tailnet }
+        let valid = routes.filter { !$0.1.contains("future") && !$0.1.hasSuffix("/input") } +
+            ["audio","stream","display"].map { ("POST", "/api/sessions/fixture/" + $0) }
+        let paths = Array(Set(valid.map(\.1) + ["/api/future", "/api/sessions/fixture/input",
+            "/api/displays/1/future", "/api/files/future", "/future"])).sorted()
+        let name = lane == .lan ? BareumIdentity.lanCookieName : BareumIdentity.tailnetCookieName
+        for credential in Credential.allCases {
+            var failures = 0
+            var first = ""
+            for (i, original) in paths.enumerated() {
+                for method in ["GET","HEAD","POST","DELETE","PUT"] {
+                    let old = DirectNetworkConfig.generateToken()
+                    await prepare(old, require: require)
+                    let cookieLane = lane == .local ? Lane.lan : lane
+                    let before = try request("GET", "/t/" + old, lane: cookieLane)
+                    await prepare(credential == .empty ? "" : fixtureCode, require: require)
+                    var headers = ["Cookie: unrelated=x"]
+                    var candidate = fixtureCode
+                    switch credential {
+                    case .valid:
+                        let login = try request("GET", "/t/" + fixtureCode, lane: cookieLane)
+                        headers = ["Cookie: " + (login.headers["set-cookie"]?.components(separatedBy: ";").first ?? "")]
+                    case .wrong: headers = ["Cookie: \(name)=wrong"]; candidate = "wrong"
+                    case .empty: headers = ["Cookie: \(name)="]; candidate = ""
+                    case .missing: candidate = ""
+                    case .previous:
+                        headers = ["Cookie: " + (before.headers["set-cookie"]?.components(separatedBy: ";").first ?? "")]
+                        candidate = old
+                    }
+                    let path = original.replacingOccurrences(of: fixtureCode, with: candidate)
+                    let reply = try request(method, path, lane: lane, extraHeaders: headers,
+                        body: original == "/api/auth" ? "{\"token\":\"\(candidate)\"}" : "")
+                    let html = original == "/" || original == "/display/1"
+                    let asset = html || original == "/style.css" || original == "/i18n/ko.json"
+                    let login = original.contains(fixtureCode) || original == "/api/auth"
+                    let listed = valid.contains { $0 == method && $1 == original } || (asset && method == "HEAD")
+                    let free = lane == .tailnet && (!require || ["/api/device","/api/control-state"].contains(original))
+                    let auth = credential == .valid || (lane == .tailnet && !require)
+                    let expected: Int
+                    if !listed { expected = 403 }
+                    else if lane == .local { expected = login && original.hasPrefix("/t/") || original.hasPrefix("/T/") ? 404 : 200 }
+                    else if credential == .empty { expected = 401 }
+                    else if original == BareumStatus.path { expected = 403 }
+                    else if login { expected = auth ? (method == "POST" ? 200 : 302) : 401 }
+                    else if !asset && !free && !auth { expected = 401 }
+                    else if ["/api/direct","/api/update/check"].contains(original) ||
+                        (lane == .lan && ["/api/peers","/api/wake"].contains(original)) { expected = 403 }
+                    else { expected = 200 }
+                    let inline = reply.body.range(of: Data("__trInitialStatus".utf8)) != nil
+                    if reply.status != expected || (html && method == "GET" && inline != (expected == 200 && (auth || lane == .local))) {
+                        if failures == 0 { first = "\(i) \(method) \(reply.status) expected \(expected)" }
+                        failures += 1
+                    }
+                }
+            }
+            XCTAssertEqual(failures, 0, "\(lane) \(credential) \(first)")
+        }
+    }
+
+    func testLocalMatrix() async throws { try await matrix(.local) }
+    func testLANMatrix() async throws { try await matrix(.lan) }
+    func testTailnetMatrix() async throws { try await matrix(.tailnet) }
+    func testOpenTailnetMatrix() async throws { try await matrix(.tailnet, require: false) }
 }
