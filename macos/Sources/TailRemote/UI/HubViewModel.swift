@@ -503,8 +503,7 @@ final class HubViewModel {
 
     func copyDirectURL() {
         guard let directShareURL else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(directShareURL, forType: .string)
+        BareumClipboard.copySecret(directShareURL) // Bareum
         directCopied = true
         directCopyResetWork?.cancel()
         let work = DispatchWorkItem { [weak self] in

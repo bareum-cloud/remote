@@ -83,8 +83,7 @@ final class BareumViews: NSStackView {
     @objc private func toggle() { shown.toggle(); updateCode() }
     @objc private func copyValue() {
         guard !lastCode.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(lastCode, forType: .string)
+        BareumClipboard.copySecret(lastCode)
     }
 
     private func confirm(_ text: String) -> Bool {
