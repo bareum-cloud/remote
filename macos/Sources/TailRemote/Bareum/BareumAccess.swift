@@ -2,6 +2,20 @@ import AppKit
 import CryptoKit
 import UserNotifications
 
+enum BareumAccessError: LocalizedError {
+    case needsReview, stopped, noTailnet
+
+    var errorDescription: String? { message(korean: false) }
+
+    func message(korean: Bool) -> String {
+        switch self {
+        case .needsReview: return korean ? "창에서 새 설정으로 시작한 뒤 바꿀 수 있습니다." : "Start with new settings in the window first."
+        case .stopped: return korean ? "로컬 서버가 멈췄습니다. 앱을 다시 켜세요." : "The local server stopped. Restart the app."
+        case .noTailnet: return korean ? "Tailscale에 연결된 뒤에 끌 수 있습니다." : "Connect to Tailscale before turning this off."
+        }
+    }
+}
+
 @MainActor
 final class BareumAccess {
     nonisolated static func newCode(replacing previous: String) -> String {
@@ -20,9 +34,10 @@ final class BareumAccess {
     let gate: BareumGateState
     let url: URL
     private let monitor: BareumStatusMonitor
-    private let key: Data
-    private var require: Bool
+    private var credentials: BareumCredentials
+    private(set) var needsReview: Bool
     var refresh: () -> Void = {}
+    var reconnect: () -> Void = {}
 
     init(host: HostController, gate: BareumGateState, url: URL = SettingsStore.defaultURL,
          monitor: BareumStatusMonitor? = nil) {
@@ -31,12 +46,8 @@ final class BareumAccess {
         self.url = url
         self.monitor = monitor ?? .shared
         let root = SettingsStore.readDictionary(from: url)
-        require = JSONObject.bool(root, "bareumRequireCodeOnTailnet") ?? true
-        if let raw = root["bareumCookieKey"] as? String, let data = Data(base64Encoded: raw), data.count == 32 {
-            key = data
-        } else {
-            key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
-        }
+        credentials = BareumSettings.credentials(in: root)
+        needsReview = BareumSettings.needsReview(root)
         gate.install(.init(
             viewing: { [weak host] in host?.media.hasViewer(address: $0) ?? false },
             end: { [weak host] in host?.media.endViewers(address: $0) },
@@ -57,11 +68,40 @@ final class BareumAccess {
         host.bareumAccess = self
     }
 
+    // 관문이 준비되기 전에 「실행 중」으로 넘어가지 않는다. 게시는 그 상태를 보고 시작한다.
+    func start(_ server: HostHTTPServer) async throws -> Bool {
+        try await server.waitUntilListening()
+        guard monitor.current.server == .starting else { return false }
+        try await bootstrap()
+        guard !gate.closed else { return false }
+        monitor.setServer(.listening)
+        return true
+    }
+
+    var mayPublish: Bool { gate.ready && monitor.current.server == .listening }
+
     func bootstrap() async throws {
         guard let host else { throw PlatformError("Host unavailable.", status: 500) }
+        guard !needsReview else {
+            monitor.setGate(gate, needsReview: true)
+            return
+        }
         _ = try await withCheckedThrowingContinuation { continuation in
             host.updateDirect(rotateToken: host.directConfig.token.isEmpty) { continuation.resume(with: $0) }
         } as DirectNetworkConfig
+    }
+
+    func startWithNewSettings() async throws {
+        guard needsReview, let host else { return }
+        needsReview = false
+        credentials = .fresh(after: credentials.generation)
+        host.directConfig = DirectNetworkConfig(enabled: false)
+        do { try await bootstrap() } catch {
+            needsReview = true
+            throw error
+        }
+        refresh()
+        reconnect()
     }
 
     // 설정 대기열 안에서 저장과 메모리 교체 사이에는 다른 작업에 제어를 넘기지 않는다.
@@ -70,32 +110,37 @@ final class BareumAccess {
                    completion: @escaping @MainActor (Result<DirectNetworkConfig, Error>) -> Void) -> Bool {
         guard rotate || !gate.ready else { return false }
         do {
-            try commit(next, on: host) { [self] error in
+            guard !needsReview else { throw BareumAccessError.needsReview }
+            try save(credentials.replacing(code: next.token), lan: next)
+            let done: @MainActor (Error?) -> Void = { [self] error in
                 listening(next.enabled && error == nil)
                 host.directError = error == nil ? nil : "LAN listener unavailable."
                 refresh()
                 finish()
                 completion(.success(next))
             }
+            if let apply = host.onDirectConfigChanged { apply(next, done) } else { done(nil) }
         } catch {
             finish()
-            completion(.failure(PlatformError("Could not save access settings.", status: 500)))
+            completion(.failure(error is BareumAccessError ? error
+                                : PlatformError("Could not save access settings.", status: 500)))
         }
         return true
     }
 
-    private func commit(_ next: DirectNetworkConfig, on host: HostController,
-                completion: @escaping @MainActor (Error?) -> Void) throws {
-        try SettingsStore.update(at: url) { root in
-            root["directNetwork"] = next.dictionary
-            root["bareumCookieKey"] = key.base64EncodedString()
-            root["bareumRequireCodeOnTailnet"] = require
-        }
-        host.directConfig = next
-        gate.replace(code: next.token, key: key, require: require)
-        monitor.setGate(gate)
-        if let apply = host.onDirectConfigChanged { apply(next, completion) }
-        else { completion(nil) }
+    private func save(_ next: BareumCredentials, lan: DirectNetworkConfig? = nil) throws {
+        guard let host else { throw PlatformError("Host unavailable.", status: 500) }
+        guard !gate.closed else { throw BareumAccessError.stopped }
+        let lan = lan ?? host.directConfig
+        try SettingsStore.update(at: url) { BareumSettings.write(next, lan: lan, to: &$0) }
+        host.directConfig = lan
+        use(next)
+    }
+
+    private func use(_ next: BareumCredentials) {
+        credentials = next
+        gate.replace(next)
+        monitor.setGate(gate, needsReview: needsReview)
     }
 
     func rotate(completion: @escaping (Bool) -> Void) {
@@ -108,12 +153,43 @@ final class BareumAccess {
     }
 
     func setRequired(_ enabled: Bool) throws {
-        guard let host, gate.ready else { throw PlatformError("Host unavailable.", status: 500) }
-        try SettingsStore.update(at: url) { $0["bareumRequireCodeOnTailnet"] = enabled }
-        require = enabled
-        gate.replace(code: host.directConfig.token, key: key, require: require)
-        monitor.setGate(gate)
+        guard gate.ready else { throw PlatformError("Host unavailable.", status: 500) }
+        guard let next = enabled ? credentials.requiringCode() : credentials.openingConnectedTailnet() else {
+            throw BareumAccessError.noTailnet
+        }
+        try save(next)
         refresh()
+    }
+
+    func setTailnetEnabled(_ enabled: Bool) throws {
+        guard gate.ready else { throw PlatformError("Host unavailable.", status: 500) }
+        var next = credentials
+        next.tailnetEnabled = enabled
+        try save(next)
+        refresh()
+        reconnect()
+    }
+
+    // 새 테일넷의 요청을 받기 전에 부른다. 저장하지 못해도 메모리의 요구는 먼저 켠다.
+    func tailnetConnected(_ remote: URL) {
+        let labels = (remote.host ?? "").lowercased().split(separator: ".")
+        let next = credentials.connected(to: labels.count > 2 ? labels.dropFirst().joined(separator: ".") : nil)
+        let changed = next.generation != credentials.generation
+        use(next)
+        guard changed else { return }
+        do { try save(next) } catch { NSLog("Bareum Remote: could not save the access code requirement") }
+        refresh()
+    }
+
+    // 테일넷을 껐으면 게시를 지우고 성공 여부를 돌려준다. 켜져 있으면 nil 이다.
+    func withdrawIfTailnetOff(_ server: HostHTTPServer,
+                              remove: @escaping @Sendable () -> BareumServeRoute.Removal = { BareumServeRoute.remove() }) async -> Bool? {
+        guard let host, !credentials.tailnetEnabled else { return nil }
+        await server.setRemoteURL(nil)
+        host.access = nil
+        let result = await Task.detached(priority: .utility) { remove() }.value
+        host.networkError = result == .failed ? result.message(korean: AppLanguage.shared.resolvedCode == "ko") : nil
+        return result.isGone
     }
 
     func title(_ session: BareumSession) -> String {
@@ -125,6 +201,7 @@ final class BareumAccess {
 
     private func connected(_ session: BareumSession) {
         refresh()
+        guard Bundle.main.bundleIdentifier == BareumIdentity.bundleIdentifier else { return }
         let content = UNMutableNotificationContent()
         content.title = AppLanguage.shared.resolvedCode == "ko" ? "원격 기기가 연결되었습니다" : "Remote device connected"
         content.body = title(session)

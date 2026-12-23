@@ -433,7 +433,7 @@ enum SettingsStore {
 
     static func saveDirectNetwork(_ config: DirectNetworkConfig, to url: URL = defaultURL) throws {
         try update(at: url) { root in
-            root["directNetwork"] = config.dictionary
+            BareumSettings.setDirect(config, in: &root) // Bareum
         }
     }
 
@@ -494,11 +494,7 @@ enum SettingsStore {
 
     private static func readDictionaryUnlocked(from url: URL) -> [String: Any] {
         repairPrivatePermissions(for: url)
-        guard let data = try? Data(contentsOf: url),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return [:]
-        }
-        return dict
+        return BareumSettings.read(url) // Bareum
     }
 
     private static func writeDictionaryUnlocked(_ dict: [String: Any], to url: URL) throws {
@@ -510,6 +506,7 @@ enum SettingsStore {
         )
         repairPrivatePermissions(for: url)
         let data = try JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys])
+        try BareumSettings.preserveUnreadable(url) // Bareum
         try writeAtomicPrivateFile(data, to: url)
     }
 }

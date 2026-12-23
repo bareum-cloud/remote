@@ -20,6 +20,8 @@ struct BareumStatus: Codable, Equatable {
     var checkedAt: Date?
     var loginAllowed = true
     var requireCode = true
+    var needsReview = false
+    var tailnetEnabled = true
 
     @MainActor
     static func read() async -> Self {
@@ -66,6 +68,10 @@ struct BareumStatus: Codable, Equatable {
             ?? (korean ? "원본 앱, 데몬 소켓 및 Serve 항목이 감지되지 않았습니다."
                        : "No original app, daemon socket, or Serve route detected.")
         text += "\n" + reading
+        if needsReview {
+            text += korean ? "\n설정 파일을 읽지 못해 원격 접속을 닫아 두었습니다. 앱 창에서 새 설정으로 시작할 수 있습니다."
+                           : "\nSettings could not be read. Remote access stays closed. Start with new settings in the app window."
+        }
         if let checkedAt {
             text += "\n" + (korean ? "확인 시각 " : "Checked ") + Self.kst(checkedAt)
         }
@@ -173,10 +179,12 @@ final class BareumStatusMonitor {
         }
     }
 
-    func setGate(_ gate: BareumGateState) {
+    func setGate(_ gate: BareumGateState, needsReview: Bool = false) {
         var status = current
         status.remoteBlocked = !gate.ready
         status.requireCode = gate.required
+        status.needsReview = needsReview
+        status.tailnetEnabled = gate.credentials.tailnetEnabled
         publish(status)
     }
 
@@ -268,6 +276,10 @@ extension BareumStatus {
 
     func tailnetNotice(error: String?, korean: Bool) -> String? {
         if remoteBlocked { return blockedText(.tailscaleCard, korean: korean) }
+        if !tailnetEnabled {
+            let off = korean ? "테일넷 접속을 껐습니다." : "Tailnet access is off."
+            return [off, error].compactMap { $0 }.joined(separator: "\n")
+        }
         guard error != nil, error != TSAccess.AccessError.tunRequired.errorDescription, !TSAccess.isInstalled() else { return nil }
         return korean ? "Tailscale이 없어 LAN / VPN 방식만 씁니다." : "Tailscale is not installed. Use LAN / VPN."
     }

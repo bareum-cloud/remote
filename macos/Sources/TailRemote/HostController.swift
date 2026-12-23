@@ -226,6 +226,7 @@ final class HostController {
 
     func handle(_ req: HostRequest) async -> HostResponse {
         do {
+            try BareumAdmission.check() // Bareum
             if let reply = try BareumStatusMonitor.shared.response(to: req) { return reply } // Bareum
             if let syncPayload = try handleSyncRoute(req) {
                 return try .json(syncPayload)

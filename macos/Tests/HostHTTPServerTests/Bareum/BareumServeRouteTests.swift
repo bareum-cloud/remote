@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TailRemote
 
@@ -80,5 +81,61 @@ final class BareumServeRouteTests: XCTestCase {
             XCTAssertEqual(output, [result.message(korean: false)])
         }
         XCTAssertEqual(BareumServeRoute.command(running: true, remove: { XCTFail(); return .removed }, emit: { _ in }), 1)
+    }
+
+    // 창에서 끄면 관문이 먼저 닫히고, 같은 함수로 게시를 지우고, 다시 켜도 꺼진 값이 남는다.
+    @MainActor
+    func testTurningTailnetOffClosesTheLaneAndRemovesTheRoute() async throws {
+        let url = dir.appendingPathComponent("settings.json")
+        let host = HostController()
+        host.directConfig = DirectNetworkConfig(enabled: false)
+        let monitor = BareumStatusMonitor()
+        let server = HostHTTPServer(webRoot: dir, port: 0, handler: { _ in try .json([:]) },
+                                    createUpload: { _, _, _, _, _, _ in throw PlatformError("fixture") }, downloadLookup: { _ in nil })
+        let gate = server.bareum
+        let access = BareumAccess(host: host, gate: gate, url: url, monitor: monitor)
+        try await access.bootstrap()
+        let kicked = OSAllocatedUnfairLock(initialState: [String]())
+        gate.install(.init(kick: { id in kicked.withLock { $0.append(id) } }))
+        var admissions: [BareumLane: BareumGateState.Admission] = [:]
+        for lane in [BareumLane.lan, .tailnet] {
+            guard case .allowed(let admission) = gate.check(lane: lane, ip: "p", login: nil, cookie: lane.digest(gate.credentials)) else { return XCTFail() }
+            admissions[lane] = admission
+            XCTAssertTrue(gate.complete(admission, session: BareumSession(id: lane.rawValue, lane: lane, ip: "p")))
+        }
+        host.access = TSAccess(url: URL(string: "https://host.example:7453")!, addresses: ["192.0.2.1"], peers: [])
+        await server.setRemoteURL(host.access?.url)
+        let mock = try tailscale(own)
+        let remove: @Sendable () -> BareumServeRoute.Removal = { BareumServeRoute.remove(candidates: [mock]) }
+        let untouched = await access.withdrawIfTailnetOff(server, remove: { XCTFail("켜져 있을 때는 지우지 않는다"); return .failed })
+        XCTAssertNil(untouched)
+
+        var reconnects = 0
+        access.reconnect = { reconnects += 1 }
+        try access.setTailnetEnabled(false)
+        XCTAssertEqual(reconnects, 1)
+        XCTAssertEqual(kicked.withLock { $0 }, ["tailnet"])
+        XCTAssertEqual(gate.sessions.map(\.id), ["lan"])
+        XCTAssertFalse(gate.isCurrent(try XCTUnwrap(admissions[.tailnet])))
+        XCTAssertTrue(gate.isCurrent(try XCTUnwrap(admissions[.lan])))
+        guard case .unavailable = gate.check(lane: .tailnet, ip: "p", login: nil, cookie: BareumLane.tailnet.digest(gate.credentials)) else { return XCTFail() }
+        XCTAssertTrue(monitor.current.tailnetNotice(error: nil, korean: true)?.contains("껐습니다") == true)
+        let withdrawn = await access.withdrawIfTailnetOff(server, remove: remove)
+        XCTAssertEqual(withdrawn, true)
+        XCTAssertNil(host.access)
+        let origin = await server.remoteOrigin
+        XCTAssertNil(origin)
+        XCTAssertTrue(try log().contains("serve --https=7453 off"))
+        let failed = await access.withdrawIfTailnetOff(server, remove: { .failed })
+        XCTAssertEqual(failed, false)
+        XCTAssertNotNil(host.networkError)
+
+        let restarted = BareumGateState()
+        let nextHost = HostController()
+        let again = BareumAccess(host: nextHost, gate: restarted, url: url, monitor: BareumStatusMonitor())
+        try await again.bootstrap()
+        guard case .unavailable = restarted.check(lane: .tailnet, ip: "p", login: nil, cookie: nil) else { return XCTFail() }
+        try again.setTailnetEnabled(true)
+        guard case .allowed = restarted.check(lane: .tailnet, ip: "p", login: nil, cookie: nil) else { return XCTFail() }
     }
 }

@@ -106,7 +106,7 @@ actor HostHTTPServer {
     nonisolated let localKey: String
     private let localKeyURL: URL?
     private var persistedLocalKey = false
-    private var remoteOrigin: String?
+    private(set) var remoteOrigin: String? // Bareum
     private var remoteAvailable = false
 
     /// Thread-safe lazily-cached 180×180 PNG rendered once from `TailRemote.icns` in the app bundle.

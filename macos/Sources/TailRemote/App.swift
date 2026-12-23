@@ -121,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             },
             downloadLookup: { [host] token in
                 await MainActor.run {
-                    guard let entry = host.transfer.download(for: token) else { return nil }
+                    guard BareumAdmission.isCurrent?() != false, let entry = host.transfer.download(for: token) else { return nil } // Bareum
                     return (entry.url, entry.name)
                 }
             },
@@ -130,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !uiTestMode { // Bareum
             let access = BareumAccess(host: host, gate: server.bareum) // Bareum
             access.refresh = { [weak self] in self?.mainWindow?.model.refreshLocal() } // Bareum
+            access.reconnect = { [weak self] in Task { self?.startTailnetObservers(); await self?.syncTailnetStatus(); await self?.connectTailnet() } } // Bareum
         } // Bareum
         host.onDirectConfigChanged = { [server] config, done in
             guard let server else { done(nil); return }
@@ -144,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         Task {
             do { // Bareum
-                try await server.run() // Bareum
+                try await server.bareumRun() // Bareum
                 monitor.setServer(.stopped) // Bareum
             } catch { // Bareum
                 monitor.setServer(.failed, error: error.localizedDescription) // Bareum
@@ -174,10 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { [weak self] in
             guard let self else { return }
             do {
-                try await self.server.waitUntilListening()
-                guard monitor.current.server == .starting else { return } // Bareum
-                if !uiTestMode { try await self.host.bareumAccess?.bootstrap() } // Bareum
-                monitor.setServer(.listening) // Bareum
+                guard try await self.host.bareumAccess?.start(self.server) == true else { return } // Bareum
                 Task { [weak self] in
                     guard let self else { return }
                     do { try await self.host.displays.restoreVirtual() }
@@ -188,7 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.startTailnetObservers()
                 await self.connectTailnet()
             } catch {
-                monitor.setServer(.failed, error: error.localizedDescription) // Bareum
+                if !(error is CancellationError) { monitor.setServer(.failed, error: error.localizedDescription) } // Bareum
             }
         }
     }
@@ -274,11 +272,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var isTailnetOnline: Bool { host.access?.online == true }
 
     private func executeTailnetSync(logErrors: Bool) async -> Bool {
-        guard server?.bareum.ready == true, BareumStatusMonitor.shared.current.server == .listening else { return false } // Bareum
+        guard let bareum = host.bareumAccess, bareum.mayPublish else { return false } // Bareum
+        if let withdrawn = await bareum.withdrawIfTailnetOff(server) { mainWindow?.model.refreshLocal(); return withdrawn } // Bareum
         let wasConnected = isTailnetOnline
         do {
             let access = try await TSAccess.connectWithGrace(wasConnected: wasConnected)
             guard !Task.isCancelled else { return isTailnetOnline }
+            bareum.tailnetConnected(access.url) // Bareum
             await server.setRemoteURL(access.url)
             host.access = access
             host.networkError = access.online ? nil : TSAccess.AccessError.reconnecting.errorDescription

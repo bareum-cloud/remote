@@ -74,60 +74,63 @@ extension HostHTTPServer {
     func bareumGate(_ r: HTTPRequest, lane: BareumLane, origin: String, ip: String) async -> HostResponse? {
         if bareum.upstream { return nil }
         guard bareum.installed, let route = BareumRoute.match(r), r.headers["upgrade"] == nil else { return denied }
+        if lane == .lan, !BareumOwnHost.matches(r.headers["host"] ?? "", tailnetURL: remoteOrigin) { return denied }
         let unauthorized = HostResponse.error("Authentication required.", status: 401, authRequired: true)
         if !bareum.ready { return unauthorized }
         if route == .status { return denied }
         if !["GET","HEAD"].contains(r.method), !originMatches(r.headers["origin"], expected: origin) { return denied }
-        var login: String?
+        var login: BareumLogin?
         if route == .login {
             if r.method == "POST" {
                 do {
                     let body = try await r.readBodyData(maxBytes: 4096)
-                    login = (try? JSONObject.decode(body)["token"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    let code = (try? JSONObject.decode(body)["token"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    login = BareumLogin(code: code, source: .form)
                 } catch { return .error("Invalid request.", status: 413) }
             } else {
-                login = r.path == "/" ? r.query["token"] : String(r.path.dropFirst(3))
+                let code = r.path == "/" ? r.query["token"] ?? "" : String(r.path.dropFirst(3))
+                login = BareumLogin(code: code, source: isFromOtherSite(r.headers, origin: origin) ? .otherSite : .link)
             }
         }
         let prefix = lane.cookie + "="
-        let pair = r.headers["cookie"]?.split(separator: ";").lazy.map {
+        let cookies = (r.headers["cookie"] ?? "").split(separator: ";").map {
             $0.trimmingCharacters(in: .whitespaces)
-        }.first { $0.hasPrefix(prefix) }
-        let cookie = pair.map { String($0.dropFirst(prefix.count)) }
+        }.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
         let admission: BareumGateState.Admission
-        switch bareum.check(lane: lane, ip: ip, login: login, cookie: cookie) {
+        switch bareum.check(lane: lane, ip: ip, login: login, cookies: cookies) {
         case .allowed(let ticket): admission = ticket
         case .unavailable, .rejected: return unauthorized
-        case .limited(let retry, let clear):
-            var headers = ["Retry-After": String(retry)]
-            headers["Set-Cookie"] = clear
-            return .error("Try again later.", status: 429, authRequired: true, extraHeaders: headers)
+        case .otherSite: return .error("Open the sign-in link directly.", status: 403)
+        case .limited(let retry):
+            return .error("Try again later.", status: 429, authRequired: true, extraHeaders: ["Retry-After": String(retry)])
         }
 
-        func decorated(_ response: HostResponse) -> HostResponse {
-            guard let value = admission.header else { return response }
-            var headers = response.headers
-            headers["set-cookie"] = value
-            return HostResponse(status: response.status, headers: headers, body: response.body, file: response.file)
-        }
         if route == .login {
-            if r.method == "POST" { return decorated(HostResponse(status: 200, type: "application/json", body: Data(#"{"ok":true}"#.utf8))) }
-            return decorated(HostResponse(status: 302, headers: ["location": "/", "cache-control": "no-store",
-                                                                   "referrer-policy": "no-referrer"]))
+            var headers = ["cache-control": "no-store"]
+            headers["set-cookie"] = admission.header
+            if r.method == "POST" {
+                return HostResponse(status: 200, type: "application/json", body: Data(#"{"ok":true}"#.utf8), extraHeaders: headers)
+            }
+            headers["location"] = "/"
+            headers["referrer-policy"] = "no-referrer"
+            return HostResponse(status: 302, headers: headers)
         }
         if lane == .tailnet && (route == .control || (route == .device && !admission.authenticated)) {
             if r.method == "POST" { await admission.hooks.end(ip) }
             var data: [String: Any] = ["viewing": await admission.hooks.viewing(ip)]
             if route == .device { data["service"] = BareumIdentity.deviceService }
-            do { return decorated(try .json(data)) } catch { return .error("Device unavailable.", status: 500) }
+            do { return try .json(data) } catch { return .error("Device unavailable.", status: 500) }
         }
-        guard admission.authenticated || route == .asset else { return decorated(unauthorized) }
+        guard admission.authenticated || route == .asset else { return unauthorized }
         if route == .localOnly || (route == .tailnetOnly && lane == .lan) { return denied }
-        if let translation = await BareumWebTranslations.response(to: r, webRoot: webRoot) { return decorated(translation) }
+        if let translation = await BareumWebTranslations.response(to: r, webRoot: webRoot) { return translation }
 
         if route == .offer { bareum.beginOffer() }
-        let reply = await response(to: r, local: false, direct: lane == .lan, origin: origin, clientIP: ip,
-                                   hostHeader: r.headers["host"], inlineStatus: admission.authenticated)
+        // 처리기와 본문 읽기가 실행 직전에 같은 확인을 다시 한다. 이미 보내기 시작한 파일에는 닿지 않는다.
+        let reply = await BareumAdmission.$isCurrent.withValue({ [bareum] in bareum.isCurrent(admission) }) {
+            await response(to: r, local: false, direct: lane == .lan, origin: origin, clientIP: ip,
+                           hostHeader: r.headers["host"], inlineStatus: admission.authenticated)
+        }
         if route == .offer {
             var session: BareumSession?
             if reply.status == 200 {
@@ -142,8 +145,32 @@ extension HostHTTPServer {
             guard current else {
                 return .error("Retry connection.", status: 503, extraHeaders: ["Retry-After":"1"])
             }
+        } else if admission.authenticated, reply.status >= 400, !bareum.isCurrent(admission) {
+            return unauthorized
         }
-        return decorated(reply)
+        return reply
+    }
+
+    // HTTP 주소에는 브라우저가 Sec-Fetch-Site 를 보내지 않는다. 그때는 Origin 과 Referer 만 볼 수 있다.
+    private func isFromOtherSite(_ headers: [String: String], origin: String) -> Bool {
+        if let site = headers["sec-fetch-site"]?.lowercased(), site != "none", site != "same-origin" { return true }
+        if let sender = headers["origin"], !originMatches(sender, expected: origin) { return true }
+        guard let referer = headers["referer"] else { return false }
+        return !(referer.lowercased() + "/").hasPrefix(origin.lowercased() + "/")
+    }
+
+    // 로컬 서버가 어떤 까닭으로 끝나든 LAN 과 관문을 함께 닫는다.
+    func bareumRun(serving: (@Sendable () async throws -> Void)? = nil) async throws {
+        let result: Result<Void, Error>
+        do {
+            if let serving { try await serving() } else { try await run() }
+            result = .success(())
+        } catch {
+            result = .failure(error)
+        }
+        await bareum.close()
+        await stop()
+        try result.get()
     }
 }
 

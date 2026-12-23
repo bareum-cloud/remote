@@ -243,25 +243,16 @@ final class BareumStatusTests: XCTestCase {
         XCTAssertFalse(advertiser.isAdvertising)
     }
 
-    func testStartupAndRevocationWiring() throws {
-        let root = sourceRoot()
-        func source(_ file: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent(file + ".swift"), encoding: .utf8)
-        }
-        let app = try source("App")
-        let install = try XCTUnwrap(app.range(of: "BareumAccess(host: host, gate: server.bareum)"))
-        let run = try XCTUnwrap(app.range(of: "try await server.run()"))
-        let bootstrap = try XCTUnwrap(app.range(of: "bareumAccess?.bootstrap()"))
-        let serve = try XCTUnwrap(app.range(of: "TSAccess.connectWithGrace"))
-        XCTAssertLessThan(install.lowerBound, run.lowerBound)
-        XCTAssertLessThan(run.lowerBound, bootstrap.lowerBound)
-        XCTAssertLessThan(bootstrap.lowerBound, try XCTUnwrap(app.range(of: "await self.connectTailnet()")).lowerBound)
-        XCTAssertTrue(app[..<serve.lowerBound].components(separatedBy: "func executeTailnetSync").last?.contains("server?.bareum.ready == true") == true)
+    // 앱을 켜지 않고는 App 의 부르는 순서를 실행할 수 없어 그 줄만 글자로 본다. 나머지는 실제 객체로 시험한다.
+    func testAppCallsTheTestedStartupAndPublicationSteps() throws {
+        let app = try String(contentsOf: sourceRoot().appendingPathComponent("App.swift"), encoding: .utf8)
+        let steps = ["BareumAccess(host: host, gate: server.bareum)", "try await server.bareumRun()",
+                     "bareumAccess?.start(self.server) == true", "await self.connectTailnet()",
+                     "bareum.mayPublish else { return false }", "bareum.withdrawIfTailnetOff(server)",
+                     "TSAccess.connectWithGrace", "bareum.tailnetConnected(access.url)", "server.setRemoteURL(access.url)"]
+        let positions = try steps.map { try XCTUnwrap(app.range(of: $0), $0).lowerBound }
+        XCTAssertEqual(positions, positions.sorted())
         XCTAssertFalse(app.contains(".register()"))
-        XCTAssertTrue(try source("HostController").contains("bareumAccess?.applyCode("))
-        XCTAssertTrue(try source("HostControllerRoutes").contains("BareumInput.payload()"))
-        XCTAssertTrue(try source("Platform/PlatformInput").contains("if bareumInput.handle("))
-        XCTAssertTrue(try source("Media/MediaEngine").contains(#"sessions[id]?.sendMessage("session-replaced"); close(sessionID: id)"#))
     }
 
     @MainActor

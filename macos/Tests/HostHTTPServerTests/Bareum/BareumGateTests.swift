@@ -158,6 +158,21 @@ final class BareumGateTests: XCTestCase {
         }
     }
 
+    // 준비된 관문에 맞는 쿠키로 와도 웹소켓 전환은 받지 않는다.
+    func testReadyGateDeniesUpgradeEvenWhenSignedIn() async throws {
+        verifiedProxy.withLock { $0 = true }
+        await prepare(fixtureCode)
+        for lane in [Lane.lan, .tailnet] {
+            let login = try request("GET", "/t/" + fixtureCode, lane: lane)
+            let cookie = "Cookie: " + (try XCTUnwrap(login.headers["set-cookie"])).components(separatedBy: ";")[0]
+            XCTAssertEqual(try request("GET", "/api/status", lane: lane, extraHeaders: [cookie]).status, 200)
+            let reply = try request("GET", "/api/status", lane: lane,
+                                    extraHeaders: [cookie, "Connection: Upgrade", "Upgrade: websocket"])
+            XCTAssertEqual(reply.status, 403)
+        }
+        XCTAssertEqual(handlerCalls.withLock { $0 }, 2)
+    }
+
     func testMethodPathAndHeaderMatrixOnLocalAndLANPorts() throws {
         let localHeaders: [[String]] = [
             [], ["Forwarded: for=192.0.2.10"], ["X-Forwarded-Proto: https"],
@@ -346,7 +361,7 @@ final class BareumGateTests: XCTestCase {
         let stale = try request("GET", "/api/status", lane: .tailnet,
                                 extraHeaders: ["Cookie: \(BareumIdentity.tailnetCookieName)=" + values[0]])
         XCTAssertEqual(stale.status, 401)
-        XCTAssertTrue(stale.headers["set-cookie"]?.contains("Max-Age=0") == true)
+        XCTAssertNil(stale.headers["set-cookie"], "거절이 쿠키를 지우면 새로 받은 쿠키까지 사라질 수 있다")
         let device = try request("GET","/api/device",lane: .tailnet)
         XCTAssertEqual(Set(device.json.keys), ["service","viewing"])
         XCTAssertEqual(device.json["service"] as? String, BareumIdentity.deviceService)
@@ -443,7 +458,7 @@ final class BareumGateTests: XCTestCase {
         for lane in [BareumLane.tailnet, .lan] {
             await gate.replace(code: "", key: key, require: false)
             XCTAssertFalse(gate.ready)
-            for value in ["",lane.digest(key: key, code: "")] {
+            for value in ["",lane.digest(gate.credentials)] {
                 guard case .unavailable = gate.check(lane: lane, ip: "peer", login: nil, cookie: value) else { return XCTFail() }
             }
             await gate.replace(code: fixtureCode, key: key, require: true)

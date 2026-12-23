@@ -95,7 +95,9 @@ struct HTTPRequest: Sendable {
     fileprivate let connection: TailHTTPConnection
 
     func nextBodyChunk() async throws -> Data? {
-        try await connection.nextBodyChunk()
+        let chunk = try await connection.nextBodyChunk() // Bareum
+        try BareumAdmission.check() // Bareum
+        return chunk // Bareum
     }
 
     func readBodyData(maxBytes: Int) async throws -> Data {

@@ -32,6 +32,9 @@ final class BareumAccessTests: XCTestCase {
         let current = host.directConfig.token
         XCTAssertFalse(DirectNetworkConfig.constantTimeEqual(old, current))
         host.onDirectConfigChanged = nil
+        XCTAssertThrowsError(try access.setRequired(false), "연결된 테일넷을 모르면 열지 않는다")
+        XCTAssertTrue(gate.required)
+        access.tailnetConnected(try XCTUnwrap(URL(string: "https://host.home.example:7453")))
         try access.setRequired(false)
         XCTAssertFalse(gate.required)
         try access.setRequired(true)
