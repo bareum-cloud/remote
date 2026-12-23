@@ -237,6 +237,8 @@ def check_bundle(app):
             assert not re.search(r"tailremote", output, re.IGNORECASE), f"도움말에 원본 명령이 있습니다. {args}"
             if status == 0:
                 assert "Remote blocked" in output and "quit it from its own menu" in output
+                # 제거 스크립트는 표준 출력의 도움말에 이 명령들이 있을 때만 앱을 부른다.
+                assert all(name in result.stdout for name in ("unpublish", "login-off")), "제거에 쓰는 명령이 도움말에 없습니다."
 
 
 def main():
