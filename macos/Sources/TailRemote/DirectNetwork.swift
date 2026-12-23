@@ -6,7 +6,7 @@ struct DirectNetworkConfig: Equatable, Sendable {
     static let defaultPort: UInt16 = BareumIdentity.lanPort // Bareum
 
     static func isValidPort(_ port: Int) -> Bool {
-        (1024...65535).contains(port) && port != Int(TSAccess.localPort) && port != TSAccess.remotePort
+        (1024...65535).contains(port) && port != Int(TSAccess.localPort) && port != TSAccess.remotePort && !BareumIdentity.originalPorts.contains(port) // Bareum
     }
 
     static func isValidPort(_ port: UInt16) -> Bool {
@@ -418,11 +418,11 @@ enum SettingsStore {
         let root = readDictionary(from: url)
         if let sub = root["directNetwork"] as? [String: Any] {
             if var decoded = DirectNetworkConfig(dictionary: sub) {
-                if decoded.port == 0 { decoded.port = DirectNetworkConfig.defaultPort }
+                if !DirectNetworkConfig.isValidPort(decoded.port) { decoded.port = DirectNetworkConfig.defaultPort } // Bareum
                 return decoded
             }
             if let enabled = JSONObject.bool(sub, "enabled") {
-                let port = JSONObject.int(sub, "port").flatMap { (1...65535).contains($0) ? UInt16($0) : nil }
+                let port = JSONObject.int(sub, "port").flatMap { DirectNetworkConfig.isValidPort($0) ? UInt16($0) : nil } // Bareum
                     ?? DirectNetworkConfig.defaultPort
                 let token = (sub["token"] as? String) ?? ""
                 return DirectNetworkConfig(enabled: enabled, port: port, token: token)

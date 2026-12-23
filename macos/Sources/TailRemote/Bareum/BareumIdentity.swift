@@ -13,6 +13,10 @@ enum BareumIdentity {
     static let localPort: UInt16 = 17591
     static let remotePort = 7453
     static let lanPort: UInt16 = 7454
+    static let originalLocalPort = 17581
+    static let originalRemotePort = 7443
+    static let originalLANPort = 7444
+    static let originalPorts = [originalLocalPort, originalRemotePort, originalLANPort]
     static let daemonLabel = bundleIdentifier + ".daemon"
     static let socketDirectory = "/var/run/bareum-remote-host"
     static let socketPath = socketDirectory + "/input.sock"
@@ -32,13 +36,13 @@ enum BareumIdentity {
 
     static var settingsPath: String { settingsDirectory + "/settings.json" }
     static var directPortError: String {
-        "Direct port must be between 1024 and 65535 (excluding \(remotePort) and \(localPort))."
+        "Direct port must be between 1024 and 65535 (excluding \(([remotePort, Int(localPort)] + originalPorts).map(String.init).joined(separator: ", ")))."
     }
 
     static func localizedProductText(_ text: String) -> String {
         text.replacingOccurrences(of: "TailRemote", with: productName)
-            .replacingOccurrences(of: "7443", with: String(remotePort))
-            .replacingOccurrences(of: "17581", with: String(localPort))
+            .replacingOccurrences(of: String(originalRemotePort), with: String(remotePort))
+            .replacingOccurrences(of: String(originalLocalPort), with: String(localPort))
     }
 
     static func resolvedDisplayName(_ systemName: String?, virtual: Bool) -> String {

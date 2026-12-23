@@ -7,8 +7,8 @@ struct BareumOriginalPresence: Codable, Equatable {
 
     static let bundleIdentifier = "com.reddawn.tailremote"
     private static let socket = "/var/run/tailremote/input.sock"
-    static let servePort = 7443
-    private static let targetPort = 17581
+    static let servePort = BareumIdentity.originalRemotePort
+    private static let targetPort = BareumIdentity.originalLocalPort
 
     var app: State = .unknown
     var daemon: State = .unknown
