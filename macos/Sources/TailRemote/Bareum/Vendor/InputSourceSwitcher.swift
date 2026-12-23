@@ -63,8 +63,8 @@ enum InputSourceSwitcher {
 
     // MARK: - Request to the focused app
     //
-    // Adapted from macism's TSMUtils.swift (MIT, see THIRD_PARTY_LICENSES.md). The functions
-    // are private and looked up at run time; without them the caller uses another way.
+    // macism의 TSMUtils.swift에서 가져왔다. MIT 고지는 NOTICE.bareum.md에 있다.
+    // 비공개 함수는 실행 중에 찾고, 찾을 수 없으면 호출자가 다른 방식을 쓴다.
 
     private static func symbol<T>(_ name: String, as type: T.Type) -> T? {
         guard let pointer = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) else { return nil } // RTLD_DEFAULT

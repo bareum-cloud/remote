@@ -45,8 +45,14 @@ def owns_link(link, target):
     return link.is_symlink() and link.resolve(strict=False) == target
 
 
-def install(source, app, link):
+def install(source, app, link, application_dirs=None):
     require_host(source)
+    if application_dirs is None:
+        application_dirs = (Path("/Applications"), Path.home() / "Applications")
+    for directory in application_dirs:
+        other = directory.resolve() / APP_NAME
+        if other != app and occupied(other):
+            require_host(other)
     target = app / EXECUTABLE
     if occupied(link) and not owns_link(link, target):
         raise ValueError(f"A different command occupies {link}")
