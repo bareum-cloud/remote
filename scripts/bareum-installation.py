@@ -45,6 +45,26 @@ def owns_link(link, target):
     return link.is_symlink() and link.resolve(strict=False) == target
 
 
+# 앱이 없으면 로그인 항목과 게시를 대신 풀 수 없다. 무엇이 남고 어디에서 지우는지 알린다.
+NOT_INSTALLED = f"""{PACKAGE.NAME} is not installed in the selected directory. Nothing was changed.
+Only the app itself can undo its own Launch at Login registration. If the app was moved, put it back and run this again.
+If it was deleted, remove {PACKAGE.NAME} in System Settings > General > Login Items.
+Then check `tailscale serve status`. Only if port 7453 still points to 127.0.0.1:17591, run `tailscale serve --https=7453 off`."""
+
+
+def require_commands(app, *names):
+    # 모르는 인자를 받은 앱은 창을 연다. 도움말에 있는 명령만 부른다.
+    usage = subprocess.run([str(app / EXECUTABLE), "--help"], capture_output=True, text=True).stdout
+    for name in names:
+        if name not in usage:
+            raise ValueError(f"This app does not support {name}. Install the current version, then uninstall it.")
+
+
+def turn_off_login(app):
+    if subprocess.run([str(app / EXECUTABLE), "login-off"]).returncode != 0:
+        raise ValueError("Launch at Login was not confirmed as off. The app was left in place.")
+
+
 def withdraw_route(app):
     # 창의 「테일넷 접속 허용」을 끌 때와 같은 함수가 우리 게시만 지우고 다시 읽어 확인한다.
     if subprocess.run([str(app / EXECUTABLE), "unpublish"]).returncode != 0:
@@ -88,12 +108,16 @@ def install(source, app, link, application_dirs=None):
 
 
 def uninstall(app, link, trash):
+    if not occupied(app):
+        raise ValueError(NOT_INSTALLED)
     require_host(app)
     check = subprocess.run(["launchctl", "print", f"system/{PACKAGE.DAEMON}"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if check.returncode == 0:
         raise ValueError("Turn off Remote Unlock in Bareum Remote before uninstalling.")
+    require_commands(app, "unpublish", "login-off")
     withdraw_route(app)
+    turn_off_login(app)
     trash.mkdir(parents=True, exist_ok=True)
     recovery = Path(tempfile.mkdtemp(prefix="Bareum-Remote-", dir=trash))
     moved = recovery / APP_NAME
@@ -127,7 +151,7 @@ def main():
         bins.mkdir(parents=True, exist_ok=True)
     try:
         if not apps.is_dir():
-            raise ValueError("Bareum Remote is not installed in the selected directory.")
+            raise ValueError(NOT_INSTALLED)
         fd = os.open(apps / ".bareum-remote.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "r+") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
