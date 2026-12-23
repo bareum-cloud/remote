@@ -38,6 +38,10 @@ final class BareumAccess {
     private(set) var needsReview: Bool
     var refresh: () -> Void = {}
     var reconnect: () -> Void = {}
+    // 종료할 때 게시를 지우는 함수다. 앱만 넣으므로 시험이 실제 Tailscale 을 바꾸지 않는다.
+    var removeRoute: (@Sendable (ContinuousClock.Instant) -> BareumServeRoute.Removal)?
+    var serveTurn = BareumServeTurn.shared
+    private var listened = false
 
     init(host: HostController, gate: BareumGateState, url: URL = SettingsStore.defaultURL,
          monitor: BareumStatusMonitor? = nil) {
@@ -71,6 +75,7 @@ final class BareumAccess {
     // 관문이 준비되기 전에 「실행 중」으로 넘어가지 않는다. 게시는 그 상태를 보고 시작한다.
     func start(_ server: HostHTTPServer) async throws -> Bool {
         try await server.waitUntilListening()
+        listened = true
         guard monitor.current.server == .starting else { return false }
         try await bootstrap()
         guard !gate.closed else { return false }
@@ -79,6 +84,18 @@ final class BareumAccess {
     }
 
     var mayPublish: Bool { gate.ready && monitor.current.server == .listening }
+    // 설정을 읽지 못한 동안에도 앞 실행이 남긴 게시는 확인해서 지운다.
+    var maySync: Bool { mayPublish || (needsReview && !gate.closed && monitor.current.server == .listening) }
+
+    // 우리 포트를 열었던 앱만 게시를 지운다. 둘째로 켜져 포트를 열지 못한 앱은 첫 앱의 게시를 건드리지 않는다.
+    @discardableResult
+    func quit() -> BareumServeRoute.Removal? {
+        guard listened, let removeRoute else { return nil }
+        gate.close()
+        let result = BareumQuit.withdraw(turn: serveTurn, lock: BareumQuit.lockURL(beside: url), remove: removeRoute)
+        if !result.isGone { NSLog("Bareum Remote: the Serve route was not confirmed as removed") }
+        return result
+    }
 
     func bootstrap() async throws {
         guard let host else { throw PlatformError("Host unavailable.", status: 500) }
@@ -181,10 +198,10 @@ final class BareumAccess {
         refresh()
     }
 
-    // 테일넷을 껐으면 게시를 지우고 성공 여부를 돌려준다. 켜져 있으면 nil 이다.
+    // 테일넷을 껐거나 설정을 읽지 못했으면 게시를 지우고 성공 여부를 돌려준다. 켜져 있으면 nil 이다.
     func withdrawIfTailnetOff(_ server: HostHTTPServer,
                               remove: @escaping @Sendable () -> BareumServeRoute.Removal = { BareumServeRoute.remove() }) async -> Bool? {
-        guard let host, !credentials.tailnetEnabled else { return nil }
+        guard let host, needsReview || !credentials.tailnetEnabled else { return nil }
         await server.setRemoteURL(nil)
         host.access = nil
         let result = await Task.detached(priority: .utility) { remove() }.value

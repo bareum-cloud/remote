@@ -19,6 +19,7 @@ extension BareumIdentity {
           \(commandName) direct off               Disable the LAN listener
           \(commandName) direct rotate-token      Replace the access code and disconnect remote sessions
           \(commandName) unpublish                Remove this app's Serve route after quitting
+          \(commandName) login-off                Turn off this app's Launch at Login
           \(commandName) wake <peer|mac>           Send a Wake-on-LAN packet
           \(commandName) --help                   Show this help message
         """

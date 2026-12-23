@@ -246,10 +246,13 @@ final class BareumStatusTests: XCTestCase {
     // 앱을 켜지 않고는 App 의 부르는 순서를 실행할 수 없어 그 줄만 글자로 본다. 나머지는 실제 객체로 시험한다.
     func testAppCallsTheTestedStartupAndPublicationSteps() throws {
         let app = try String(contentsOf: sourceRoot().appendingPathComponent("App.swift"), encoding: .utf8)
-        let steps = ["BareumAccess(host: host, gate: server.bareum)", "try await server.bareumRun()",
+        let steps = ["PrivilegedInputDaemon.run()", "BareumQuit.waitForPrevious(CommandLine.arguments)", "TailRemoteCLI.shouldHandle",
+                     "BareumAccess(host: host, gate: server.bareum)", "access.removeRoute = { BareumServeRoute.remove(until: $0) }",
+                     "try await server.bareumRun()",
                      "bareumAccess?.start(self.server) == true", "await self.connectTailnet()",
-                     "bareum.mayPublish else { return false }", "bareum.withdrawIfTailnetOff(server)",
-                     "TSAccess.connectWithGrace", "bareum.tailnetConnected(access.url)", "server.setRemoteURL(access.url)"]
+                     "func applicationWillTerminate", "tailnetRecovery.stop()", "host.bareumAccess?.quit()",
+                     "bareum.maySync else { return false }", "bareum.withdrawIfTailnetOff(server)",
+                     "bareum.mayPublish else { return false }", "TSAccess.connectWithGrace", "bareum.tailnetConnected(access.url)", "server.setRemoteURL(access.url)"]
         let positions = try steps.map { try XCTUnwrap(app.range(of: $0), $0).lowerBound }
         XCTAssertEqual(positions, positions.sorted())
         XCTAssertFalse(app.contains(".register()"))

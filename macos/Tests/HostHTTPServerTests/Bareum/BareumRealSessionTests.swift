@@ -122,6 +122,71 @@ final class BareumRealSessionTests: XCTestCase {
         XCTAssertEqual(host.media.sessionCount, 0)
     }
 
+    // MARK: 종료할 때와 다시 켤 때의 게시
+
+    // 연결된 화면이 있어도 세션과 관문을 먼저 닫고 게시를 지운다. 주 스레드가 막혀 있어도 끝난다.
+    func testQuitWithAnOpenRealSessionClosesItAndRemovesTheRoute() async throws {
+        serve()
+        _ = try await access.start(server)
+        let cookie = try await signIn()
+        let reply = try await send("POST", "/api/offer", cookie: cookie, body: try offerBody())
+        XCTAssertEqual(reply.status, 200)
+        XCTAssertEqual(host.media.sessionCount, 1)
+        let mock = try BareumMockTailscale(dir, route: "http://127.0.0.1:17591")
+        let gate = server.bareum
+        access.serveTurn = BareumServeTurn() // 공유하는 것을 끝내면 뒤 시험이 게시하지 못한다
+        access.removeRoute = { deadline in
+            XCTAssertTrue(gate.closed && gate.sessions.isEmpty)
+            return BareumServeRoute.remove(until: deadline, candidates: [mock.path])
+        }
+        let started = ContinuousClock.now
+        XCTAssertEqual(access.quit(), .removed)
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(5))
+        XCTAssertEqual(host.media.sessionCount, 0)
+        XCTAssertFalse(access.mayPublish || access.maySync)
+        XCTAssertEqual(try mock.config(), BareumMockTailscale.without)
+
+        // 저장된 값은 바뀌지 않는다. 다시 켜면 같은 코드와 같은 쿠키로 게시할 수 있다.
+        let again = BareumGateState()
+        let next = BareumAccess(host: HostController(), gate: again, url: access.url, monitor: BareumStatusMonitor())
+        XCTAssertFalse(next.needsReview)
+        XCTAssertEqual(BareumSettings.credentials(in: SettingsStore.readDictionary(from: access.url)).generation, gate.credentials.generation)
+        XCTAssertTrue(BareumSettings.credentials(in: SettingsStore.readDictionary(from: access.url)).tailnetEnabled)
+    }
+
+    // 포트를 열지 못한 둘째 앱이 끝나면서 첫 앱의 게시를 지우면 안 된다.
+    func testInstanceThatNeverListenedLeavesTheRouteAlone() {
+        access.removeRoute = { _ in XCTFail("이 앱의 게시가 아니다"); return .removed }
+        XCTAssertNil(access.quit())
+    }
+
+    // 충돌로 남은 게시를 저장된 값에 따라 지운다. 설정을 읽지 못하면 접속을 닫으므로 게시도 지운다.
+    func testLeftRouteIsRemovedAtLaunchWhenAccessIsOffOrUnreadable() async throws {
+        serve()
+        _ = try await access.start(server)
+        try access.setTailnetEnabled(false)
+        XCTAssertTrue(access.maySync)
+        let mock = try BareumMockTailscale(dir, route: "http://127.0.0.1:17591")
+        let remove: @Sendable () -> BareumServeRoute.Removal = { BareumServeRoute.remove(candidates: [mock.path]) }
+        let off = await access.withdrawIfTailnetOff(server, remove: remove)
+        XCTAssertEqual(off, true)
+        XCTAssertEqual(try mock.config(), BareumMockTailscale.without)
+
+        let broken = dir.appendingPathComponent("broken.json")
+        try Data("broken".utf8).write(to: broken)
+        let left = try BareumMockTailscale(dir, route: "http://127.0.0.1:17591")
+        monitor.setServer(.starting)
+        let unread = BareumAccess(host: host, gate: BareumGateState(), url: broken, monitor: monitor)
+        XCTAssertTrue(unread.needsReview)
+        XCTAssertFalse(unread.maySync, "포트를 열기 전에는 지우지 않는다")
+        let started = try await unread.start(server)
+        XCTAssertTrue(started && unread.maySync)
+        XCTAssertFalse(unread.mayPublish)
+        let withdrawn = await unread.withdrawIfTailnetOff(server, remove: remove)
+        XCTAssertEqual(withdrawn, true)
+        XCTAssertEqual(try left.config(), BareumMockTailscale.without)
+    }
+
     // MARK: 10 — 로컬 서버가 끝나면 LAN 과 관문도 닫힌다
 
     func testLocalServerEndClosesLANGateAndSessions() async throws {

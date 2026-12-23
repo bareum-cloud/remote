@@ -10,6 +10,7 @@ enum TailRemoteApp {
         if CommandLine.arguments.contains("--daemon") {
             PrivilegedInputDaemon.run()
         }
+        BareumQuit.waitForPrevious(CommandLine.arguments) // Bareum
         if TailRemoteCLI.shouldHandle(CommandLine.arguments) {
             TailRemoteCLI.run(CommandLine.arguments)
         }
@@ -129,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
         if !uiTestMode { // Bareum
             let access = BareumAccess(host: host, gate: server.bareum) // Bareum
+            access.removeRoute = { BareumServeRoute.remove(until: $0) } // Bareum
             access.refresh = { [weak self] in self?.mainWindow?.model.refreshLocal() } // Bareum
             access.reconnect = { [weak self] in Task { self?.startTailnetObservers(); await self?.syncTailnetStatus(); await self?.connectTailnet() } } // Bareum
         } // Bareum
@@ -204,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastNetworkPathStatus: NWPath.Status?
 
     private func startTailnetObservers() {
-        guard server?.bareum.ready == true else { return } // Bareum
+        guard host.bareumAccess?.maySync == true else { return } // Bareum
         if wakeObserver == nil {
             wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification,
@@ -245,6 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         BareumStatusMonitor.shared.stop() // Bareum
         tailnetRecovery.stop()
+        host.bareumAccess?.quit() // Bareum
         menuDiscoveryGen &+= 1
         pathMonitor?.cancel()
         pathMonitor = nil
@@ -255,13 +258,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func connectTailnet() async {
-        guard server?.bareum.ready == true else { return } // Bareum
         await syncTailnetStatus(logErrors: true)
+        guard server?.bareum.ready == true else { return } // Bareum
         mainWindow?.model.refreshPeers(skipSync: true)
     }
 
     private func syncTailnetStatus(logErrors: Bool = false) async {
-        guard server?.bareum.ready == true else { return } // Bareum
+        guard host.bareumAccess?.maySync == true else { return } // Bareum
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
         if UITestHarness.isEnabled(CommandLine.arguments) { return }
         #endif
@@ -272,8 +275,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var isTailnetOnline: Bool { host.access?.online == true }
 
     private func executeTailnetSync(logErrors: Bool) async -> Bool {
-        guard let bareum = host.bareumAccess, bareum.mayPublish else { return false } // Bareum
+        guard let bareum = host.bareumAccess, bareum.maySync else { return false } // Bareum
         if let withdrawn = await bareum.withdrawIfTailnetOff(server) { mainWindow?.model.refreshLocal(); return withdrawn } // Bareum
+        guard bareum.mayPublish else { return false } // Bareum
         let wasConnected = isTailnetOnline
         do {
             let access = try await TSAccess.connectWithGrace(wasConnected: wasConnected)

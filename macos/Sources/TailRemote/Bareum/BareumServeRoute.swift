@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-// 우리 Serve 게시를 지우는 곳은 여기 하나다. 창의 테일넷 끄기와 제거 명령이 함께 쓴다.
+// 우리 Serve 게시를 지우는 곳은 여기 하나다. 창의 테일넷 끄기, 종료, 제거 명령이 함께 쓴다.
 enum BareumServeRoute {
     enum State { case absent, ours, other, unknown }
     enum Removal: Equatable {
@@ -59,6 +59,17 @@ enum BareumServeRoute {
         // 명령의 종료값이 아니라 다시 읽은 설정으로 판단한다.
         _ = run(tailscale, ["serve", "--https=\(BareumIdentity.remotePort)", "off"])
         return read() == .absent ? .removed : .failed
+    }
+
+    // 명령 셋이 한 기한을 나눠 쓴다. 기한에 걸린 명령은 끝내고 다음 명령은 시작하지 않는다.
+    static func remove(until deadline: ContinuousClock.Instant,
+                       candidates: [String] = TSAccess.defaultCandidatePaths,
+                       read: (String, [String], Duration) -> Data? = { BareumServeProcess.read($0, arguments: $1, timeout: $2) }) -> Removal {
+        remove(candidates: candidates) { executable, arguments in
+            let left = deadline - ContinuousClock.now
+            guard left > .zero else { return nil }
+            return read(executable, arguments, min(left, .seconds(3)))
+        }
     }
 
     static func command(running: Bool, remove: () -> Removal, emit: (String) -> Void) -> Int32 {

@@ -522,7 +522,7 @@ struct TSAccess: Sendable {
         try configure(cli: executable())
     }
 
-    static func configure(cli: String) throws -> TSAccess {
+    static func configure(cli: String, turn: BareumServeTurn = .shared) throws -> TSAccess { // Bareum
         let validated = try validateStatus(data: run(cli, ["status", "--json"]), allowOfflineSelf: true)
         let authority = "\(validated.host):\(remotePort)"
         let config = try JSONObject.decode(run(cli, ["serve", "status", "--json"]))
@@ -530,11 +530,11 @@ struct TSAccess: Sendable {
             guard validated.online else {
                 throw AccessError.reconnectingUnconfigured
             }
-            _ = try run(
+            _ = try turn.publish { try run( // Bareum
                 cli,
                 ["serve", "--bg", "--https=\(remotePort)", localURL.absoluteString],
                 preservesRemoteOriginOnFailure: false
-            )
+            ) } // Bareum
         }
         return TSAccess(url: validated.url, addresses: validated.addresses, peers: validated.peers, online: validated.online)
     }

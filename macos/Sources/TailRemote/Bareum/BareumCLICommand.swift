@@ -2,6 +2,7 @@ import Foundation
 
 enum BareumCLICommand: String, CaseIterable {
     case start, stop, url, status, update, display, direct, unpublish, wake, help
+    case loginOff = "login-off"
     case longHelp = "--help"
     case shortHelp = "-h"
 
@@ -17,7 +18,7 @@ enum BareumCLICommand: String, CaseIterable {
             switch command {
             case .display: children = Display.allCases.map(\.rawValue)
             case .direct: children = Direct.allCases.map(\.rawValue)
-            case .start, .stop, .url, .status, .update, .unpublish, .wake, .help, .longHelp, .shortHelp: children = []
+            case .start, .stop, .url, .status, .update, .unpublish, .loginOff, .wake, .help, .longHelp, .shortHelp: children = []
             }
             return [[command.rawValue]] + children.map { [command.rawValue, $0] }
         }

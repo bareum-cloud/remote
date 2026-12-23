@@ -14,6 +14,7 @@ struct TailRemoteCLI { // Bareum
     var loadDirect: () -> DirectNetworkConfig = { SettingsStore.loadDirectNetwork() } // Bareum
     var saveDirect: (DirectNetworkConfig) throws -> Void = { try SettingsStore.saveDirectNetwork($0) } // Bareum
     var unpublish: () -> BareumServeRoute.Removal = { BareumServeRoute.remove() } // Bareum
+    var loginOff: ((String) -> Void) -> Int32 = { BareumLoginItem.turnOff(emit: $0) } // Bareum
     var emit: (String, UnsafeMutablePointer<FILE>) -> Void = { fputs($0 + "\n", $1) } // Bareum
 
     static func shouldHandle(_ args: [String]) -> Bool {
@@ -58,6 +59,7 @@ struct TailRemoteCLI { // Bareum
         case .display: return runDisplay(args: rest) // Bareum
         case .direct: return runDirect(args: rest) // Bareum
         case .unpublish: return BareumServeRoute.command(running: isRunning(), remove: unpublish, emit: out) // Bareum
+        case .loginOff: return loginOff(out) // Bareum
         case .wake: return runWake(args: rest) // Bareum
         } // Bareum
     } // Bareum
@@ -109,7 +111,9 @@ struct TailRemoteCLI { // Bareum
     private static func terminateHosts() -> Bool { // Bareum
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: BareumIdentity.bundleIdentifier) // Bareum
         let myPID = ProcessInfo.processInfo.processIdentifier // Bareum
-        return running.filter { $0.processIdentifier != myPID }.map { $0.terminate() }.contains(true) // Bareum
+        let stopping = running.filter { $0.processIdentifier != myPID && $0.terminate() } // Bareum
+        BareumQuit.waitForExit(stopping.map(\.processIdentifier)) // Bareum
+        return !stopping.isEmpty // Bareum
     } // Bareum
     @inline(never)
     private func runURL() -> Int32 { // Bareum

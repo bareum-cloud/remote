@@ -8,7 +8,7 @@ final class BareumCLITests: XCTestCase {
             ["start"]: 0, ["stop"]: 0, ["url"]: 1, ["status"]: 0, ["update"]: 1,
             ["display"]: 1, ["display", "add"]: 0, ["display", "remove"]: 0,
             ["direct"]: 1, ["direct", "on"]: 1, ["direct", "off"]: 0, ["direct", "rotate-token"]: 0,
-            ["unpublish"]: 0, ["wake"]: 1, ["help"]: 0, ["--help"]: 0, ["-h"]: 0,
+            ["unpublish"]: 0, ["login-off"]: 0, ["wake"]: 1, ["help"]: 0, ["--help"]: 0, ["-h"]: 0,
         ]
         let paths = BareumCLICommand.paths
         XCTAssertEqual(Set(paths), Set(cases.keys), "명령표의 모든 갈래에 시험이 필요합니다.")
@@ -37,6 +37,7 @@ final class BareumCLITests: XCTestCase {
                 cli.launchWait = .zero
                 cli.stopHost = { running }
                 cli.unpublish = { XCTAssertFalse(running); return .removed }
+                cli.loginOff = { emit in BareumLoginItem.turnOff(status: { .notRegistered }, unregister: { XCTFail() }, emit: emit) }
                 cli.loadDirect = { DirectNetworkConfig(enabled: true, port: 7454, token: "") }
                 cli.saveDirect = { saved = $0 }
                 cli.emit = { line, _ in output.append(line) }
