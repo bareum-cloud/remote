@@ -6,7 +6,7 @@ final class AppUpdater {
     static let shared = AppUpdater()
     static let didChangeNotification = Notification.Name("TailRemoteAppUpdaterDidChange")
 
-    static let manifestURL = URL(string: "https://updates.tailremote.com/latest.json")!
+    private let manifestURL: URL? // Bareum
 
     enum State: Equatable {
         case idle
@@ -31,10 +31,12 @@ final class AppUpdater {
     private let cachedInitialVersion: String?
 
     init(
-        makeSessionConfiguration: @escaping () -> URLSessionConfiguration = { .ephemeral },
+        manifestURL: URL? = BareumIdentity.updateManifestURL, // Bareum
+        makeSessionConfiguration: @escaping () -> URLSessionConfiguration = { .ephemeral }, // Bareum
         executableURLProvider: @escaping @Sendable () -> URL? = { InstalledAppBundle.currentProcessExecutableURL() }
     ) {
-        self.makeSessionConfiguration = makeSessionConfiguration
+        self.manifestURL = manifestURL // Bareum
+        self.makeSessionConfiguration = makeSessionConfiguration // Bareum
         self.executableURLProvider = executableURLProvider
         self.cachedInitialVersion = InstalledAppBundle.resolve(executableURL: executableURLProvider())?.version
     }
@@ -101,7 +103,7 @@ final class AppUpdater {
     }
 
     func startAutomaticChecks() {
-        guard periodicTimer == nil else { return }
+        guard manifestURL != nil, periodicTimer == nil else { return } // Bareum
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + .seconds(6), repeating: .seconds(24 * 60 * 60), leeway: .seconds(60))
         timer.setEventHandler { [weak self] in
@@ -121,6 +123,7 @@ final class AppUpdater {
         showAlerts: Bool = true,
         completion: (@MainActor (String?) -> Void)? = nil
     ) {
+        guard let manifestURL else { completion?(manual ? BareumIdentity.updatesDisabledMessage : nil); return } // Bareum
         switch state {
         case .checking, .downloading, .verifying, .installing:
             completion?(nil)
@@ -151,7 +154,7 @@ final class AppUpdater {
             state = .checking
         }
 
-        _ = fetchManifest { [weak self] result in
+        _ = fetchManifest(at: manifestURL) { [weak self] result in // Bareum
             guard let self else {
                 completion?(nil)
                 return
@@ -233,6 +236,7 @@ final class AppUpdater {
     }
 
     func retryInstall() {
+        guard let manifestURL else { return } // Bareum
         switch state {
         case .checking, .downloading, .verifying, .installing:
             return
@@ -246,7 +250,7 @@ final class AppUpdater {
         }
         lastCheckedAt = Date()
         state = .checking
-        let task = fetchManifest { [weak self] result in
+        let task = fetchManifest(at: manifestURL) { [weak self] result in // Bareum
             guard let self, self.operationID == opID else { return }
             self.activeCancel = nil
             switch result {
@@ -289,6 +293,7 @@ final class AppUpdater {
     }
 
     func install(release: UpdateRelease) {
+        guard manifestURL != nil else { state = .error(BareumIdentity.updatesDisabledMessage); return } // Bareum
         let opID = cancelActiveOperation()
         lastAvailableRelease = release
         let target: InstalledAppBundle
@@ -428,7 +433,7 @@ final class AppUpdater {
             summary: summary,
             context: context,
             rawError: rawError,
-            status: "currentVersion=\(currentVersion), manifestURL=\(Self.manifestURL.absoluteString)"
+            status: "currentVersion=\(currentVersion), manifestURL=\(manifestURL?.absoluteString ?? "")" // Bareum
         )
     }
 }

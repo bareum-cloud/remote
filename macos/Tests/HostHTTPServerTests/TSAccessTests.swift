@@ -73,7 +73,8 @@ final class TSAccessTests: XCTestCase {
             platform: "macOS 15.4.0 (arm64)",
             version: "1.2.3"
         )
-        XCTAssertTrue(zhPrompt.hasPrefix("参考 https://tailremote.com/SKILL.md 排查以下问题："))
+        XCTAssertTrue(zhPrompt.components(separatedBy: "\n").first?.contains(AITroubleshoot.skillURL) == true) // Bareum
+        XCTAssertFalse(zhPrompt.contains("tailremote.com")) // Bareum
         XCTAssertTrue(zhPrompt.contains("平台: macOS 15.4.0 (arm64)"))
         XCTAssertTrue(zhPrompt.contains("版本: 1.2.3"))
         XCTAssertTrue(zhPrompt.contains("token=<redacted>&foo=bar"))
@@ -89,7 +90,8 @@ final class TSAccessTests: XCTestCase {
             platform: "macOS 15.4.0 (arm64)",
             version: "1.2.3"
         )
-        XCTAssertTrue(enPrompt.hasPrefix("Troubleshoot this issue using https://tailremote.com/SKILL.md:"))
+        XCTAssertTrue(enPrompt.hasPrefix("Troubleshoot this issue using \(AITroubleshoot.skillURL):")) // Bareum
+        XCTAssertFalse(enPrompt.contains("tailremote.com")) // Bareum
         XCTAssertTrue(enPrompt.contains("Platform: macOS 15.4.0 (arm64)"))
         XCTAssertTrue(enPrompt.contains("Version: 1.2.3"))
         XCTAssertTrue(enPrompt.contains("Error: exit code 127"))
@@ -618,15 +620,15 @@ final class TSAccessTests: XCTestCase {
     }
 
     private func decodeServeJSON(_ json: String) throws -> [String: Any] {
-        try JSONObject.decode(Data(json.utf8))
+        try JSONObject.decode(Data(bareumServeFixture(json).utf8)) // Bareum
     }
 
-    private func assertServeConflict(_ json: String, authority: String = "new-mac.tail12345.ts.net:7443", file: StaticString = #filePath, line: UInt = #line) throws {
+    private func assertServeConflict(_ json: String, authority: String = "new-mac.tail12345.ts.net:\(TSAccess.remotePort)", file: StaticString = #filePath, line: UInt = #line) throws { // Bareum
         let config = try decodeServeJSON(json)
         XCTAssertThrowsError(try TSAccess.evaluateServeConfig(config, authority: authority), file: file, line: line) { error in
             XCTAssertEqual(
                 error.localizedDescription,
-                "Tailscale port 7443 already serves a different application.",
+                "Tailscale port \(TSAccess.remotePort) already serves a different application.", // Bareum
                 file: file,
                 line: line
             )
@@ -634,7 +636,7 @@ final class TSAccessTests: XCTestCase {
     }
 
     func testEvaluateServeConfigAcceptsCurrentAndStaleOwnMappings() throws {
-        let authority = "new-mac.tail12345.ts.net:7443"
+        let authority = "new-mac.tail12345.ts.net:\(TSAccess.remotePort)" // Bareum
 
         let empty = try decodeServeJSON("{}")
         XCTAssertEqual(try TSAccess.evaluateServeConfig(empty, authority: authority), .needsConfigure)
@@ -775,10 +777,10 @@ final class TSAccessTests: XCTestCase {
             #"{ "AllowFunnel": { "old-mac.tail12345.ts.net:7443": true }, "TCP": { "7443": { "HTTPS": true } }, "Web": { "old-mac.tail12345.ts.net:7443": { "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } } } } }"#
         ] {
             let cfg = try decodeServeJSON(funnelJSON)
-            XCTAssertThrowsError(try TSAccess.evaluateServeConfig(cfg, authority: "new-mac.tail12345.ts.net:7443")) { error in
+            XCTAssertThrowsError(try TSAccess.evaluateServeConfig(cfg, authority: "new-mac.tail12345.ts.net:\(TSAccess.remotePort)")) { error in // Bareum
                 XCTAssertEqual(
                     error.localizedDescription,
-                    "Tailscale port 7443 is public. TailRemote requires a private Serve route."
+                    "Tailscale port \(TSAccess.remotePort) is public. TailRemote requires a private Serve route." // Bareum
                 )
             }
         }

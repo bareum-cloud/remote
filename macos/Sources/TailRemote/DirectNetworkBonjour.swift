@@ -1,7 +1,7 @@
 import Foundation
 
 final class DirectNetworkAdvertiser: NSObject, NetServiceDelegate, @unchecked Sendable {
-    static let serviceType = "_tailremote._tcp."
+    static let serviceType = BareumIdentity.bonjourType // Bareum
     static let serviceDomain = "local."
 
     private struct AdvertisedConfig: Equatable {

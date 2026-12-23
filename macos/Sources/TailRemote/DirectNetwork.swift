@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 struct DirectNetworkConfig: Equatable, Sendable {
-    static let defaultPort: UInt16 = 7444
+    static let defaultPort: UInt16 = BareumIdentity.lanPort // Bareum
 
     static func isValidPort(_ port: Int) -> Bool {
         (1024...65535).contains(port) && port != Int(TSAccess.localPort) && port != TSAccess.remotePort
@@ -404,11 +404,11 @@ enum SettingsStore {
     private static let lock = NSLock()
 
     static var defaultURL: URL {
-        if let override = ProcessInfo.processInfo.environment["TAILREMOTE_SETTINGS_PATH"], !override.isEmpty {
+        if let override = ProcessInfo.processInfo.environment[BareumIdentity.settingsEnvironmentKey], !override.isEmpty { // Bareum
             return URL(fileURLWithPath: override)
         }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appending(path: "TailRemote/settings.json")
+        return support.appending(path: BareumIdentity.settingsPath) // Bareum
     }
 
     static func loadDirectNetwork(

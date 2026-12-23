@@ -5,14 +5,15 @@ extension AppUpdater {
 
     // MARK: - Networking & Verification
 
-    func fetchManifest(
+    func fetchManifest( // Bareum
+        at manifestURL: URL, // Bareum
         completion: @escaping @MainActor (Result<UpdateManifest, Error>) -> Void
     ) -> URLSessionDataTask {
         let config = makeSessionConfiguration()
         config.timeoutIntervalForRequest = 10
         config.timeoutIntervalForResource = 15
         let session = URLSession(configuration: config)
-        var request = URLRequest(url: Self.manifestURL)
+        var request = URLRequest(url: manifestURL) // Bareum
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let task = session.dataTask(with: request) { data, response, error in
             let result: Result<UpdateManifest, Error>
@@ -310,7 +311,7 @@ extension AppUpdater {
         plist="$app/Contents/Info.plist"
         [ -f "$plist" ] && [ ! -L "$plist" ] || return 1
         bid=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$plist" 2>/dev/null) || return 1
-        [ "$bid" = "com.reddawn.tailremote" ] || return 1
+        [ "$bid" = "\(BareumIdentity.bundleIdentifier)" ] || return 1 # // Bareum
         ptype=$(/usr/libexec/PlistBuddy -c "Print :CFBundlePackageType" "$plist" 2>/dev/null) || return 1
         [ "$ptype" = "APPL" ] || return 1
         exec_name=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$plist" 2>/dev/null) || return 1
@@ -348,7 +349,7 @@ extension AppUpdater {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/sh")
         proc.arguments = [
-            "-c", script, "tailremote-updater",
+            "-c", script, BareumIdentity.commandName + "-updater", // Bareum
             String(pid), newAppURL.path, targetAppURL.path, stageDir.path, relaunchExecutable
         ]
         try proc.run()

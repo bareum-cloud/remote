@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 enum TailRemoteCLI {
-    private static let notRunningMsg = "TailRemote is not running. Run `tailremote start` first."
+    private static let notRunningMsg = "\(BareumIdentity.productName) is not running. Run `\(BareumIdentity.commandName) start` first." // Bareum
 
     static func shouldHandle(_ args: [String]) -> Bool {
         guard args.count >= 2 else { return false }
@@ -17,10 +17,10 @@ enum TailRemoteCLI {
     static func activateExistingIfRunning() {
         let myPID = ProcessInfo.processInfo.processIdentifier
         let existing = NSRunningApplication
-            .runningApplications(withBundleIdentifier: "com.reddawn.tailremote")
+            .runningApplications(withBundleIdentifier: BareumIdentity.bundleIdentifier) // Bareum
             .contains { $0.processIdentifier != myPID }
-        guard existing else { return }
-        let status = (try? runOpen(["-a", resolveAppBundleURL().path])) ?? 0
+        guard existing, let appURL = resolveAppBundleURL() else { return } // Bareum
+        let status = (try? runOpen(["-a", appURL.path])) ?? 0 // Bareum
         exit(status)
     }
 
@@ -58,27 +58,7 @@ enum TailRemoteCLI {
 
     @inline(never)
     private static func printHelp() {
-        puts("""
-        TailRemote - Remote desktop over Tailscale
-
-        Usage:
-          tailremote                         Open the TailRemote desktop window
-          tailremote start [--headless]      Launch host in background and wait until ready
-          tailremote stop                    Stop the running TailRemote host
-          tailremote status                  Show host status, URL, displays, and online peers
-          tailremote url                     Print this device's HTTPS remote desktop URL
-          tailremote update                  Check for updates and install if available
-          tailremote display add --width W --height H [--hidpi]
-                                             Create a virtual display
-          tailremote display remove          Remove the virtual display
-          tailremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener
-          tailremote direct off              Disable Direct Network listener
-          tailremote direct rotate-token     Generate a new Direct Network access token
-          tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC
-          tailremote --help                  Show this help message
-
-        Troubleshooting & agent guide: https://tailremote.com/SKILL.md
-        """)
+        puts(BareumIdentity.commandHelp) // Bareum
     }
 
     // MARK: - Commands
@@ -89,11 +69,11 @@ enum TailRemoteCLI {
             return emitStatus(status, includePeers: false)
         }
 
-        let appURL = resolveAppBundleURL()
+        guard let appURL = resolveAppBundleURL() else { return fail("Could not locate \(BareumIdentity.bundleName).") } // Bareum
         do {
             _ = try runOpen(["-g", "-a", appURL.path, "--args", "--headless"])
         } catch {
-            return fail("Could not launch TailRemote: " + error.localizedDescription)
+            return fail("Could not launch \(BareumIdentity.productName): " + error.localizedDescription) // Bareum
         }
 
         var lastStatus: NSDictionary?
@@ -112,18 +92,18 @@ enum TailRemoteCLI {
         if let lastStatus {
             return emitStatus(lastStatus, includePeers: false)
         }
-        return failC("Timed out waiting for TailRemote host on 127.0.0.1:17581.")
+        return failC("Timed out waiting for \(BareumIdentity.productName) host on \(TSAccess.localAuthority).") // Bareum
     }
 
     @inline(never)
     private static func runStop() -> Int32 {
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.reddawn.tailremote")
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: BareumIdentity.bundleIdentifier) // Bareum
         let myPID = ProcessInfo.processInfo.processIdentifier
         var stopped = 0
         for app in running where app.processIdentifier != myPID {
             if app.terminate() { stopped += 1 }
         }
-        puts(stopped > 0 ? "Stopped TailRemote." : "TailRemote is not running.")
+        puts(stopped > 0 ? "Stopped \(BareumIdentity.productName)." : "\(BareumIdentity.productName) is not running.") // Bareum
         return 0
     }
 
@@ -144,7 +124,7 @@ enum TailRemoteCLI {
         guard let status = fetchStatus() else {
             fputs("Status:   Not running\n", stderr)
             emitPeers(stream: stderr)
-            fputs("\nAction required:\n  - TailRemote is not running. Run `tailremote start`.\n", stderr)
+            fputs("\nAction required:\n  - \(BareumIdentity.productName) is not running. Run `\(BareumIdentity.commandName) start`.\n", stderr) // Bareum
             return 1
         }
         return emitStatus(status, includePeers: true)
@@ -230,7 +210,7 @@ enum TailRemoteCLI {
     @inline(never)
     private static func runDisplay(args: [String]) -> Int32 {
         guard let action = args.first else {
-            return failC("Usage: tailremote display add --width W --height H [--hidpi] | remove")
+            return failC("Usage: \(BareumIdentity.commandName) display add --width W --height H [--hidpi] | remove") // Bareum
         }
         switch action {
         case "add":
@@ -277,7 +257,7 @@ enum TailRemoteCLI {
     @inline(never)
     private static func runDirect(args: [String]) -> Int32 {
         guard let action = args.first else {
-            return failC("Usage: tailremote direct on [--port N] | off | rotate-token")
+            return failC("Usage: \(BareumIdentity.commandName) direct on [--port N] | off | rotate-token") // Bareum
         }
         var setEnabled: Bool?
         var setPort: Int?
@@ -309,7 +289,7 @@ enum TailRemoteCLI {
             if let enabled = setEnabled { cfg.enabled = enabled }
             if let port = setPort {
                 guard DirectNetworkConfig.isValidPort(port) else {
-                    return failC("Direct port must be between 1024 and 65535 (excluding 7443 and 17581).")
+                    return failC(BareumIdentity.directPortError) // Bareum
                 }
                 cfg.port = UInt16(port)
             }
@@ -326,7 +306,7 @@ enum TailRemoteCLI {
                 urls.append(DirectNetwork.shareURL(ip: iface.address, port: cfg.port, token: cfg.token))
             }
             let state = cfg.enabled ? "enabled" : "disabled"
-            outKV("Direct:   ", state + " (port " + String(cfg.port) + "; starts on next `tailremote start`)")
+            outKV("Direct:   ", state + " (port " + String(cfg.port) + "; starts on next `\(BareumIdentity.commandName) start`)") // Bareum
             if cfg.enabled, !urls.isEmpty { printSectionC("URLs:", urls) }
             return 0
         case .transportError(let message):
@@ -359,7 +339,7 @@ enum TailRemoteCLI {
                 broadcastOverride = args[i + 1]
                 i += 2
             } else if arg == "--help" || arg == "-h" {
-                puts("Usage: tailremote wake <peer|mac> [--broadcast <ip>]")
+                puts("Usage: \(BareumIdentity.commandName) wake <peer|mac> [--broadcast <ip>]") // Bareum
                 return 0
             } else if arg.hasPrefix("-") {
                 return fail("Unknown flag: " + arg)
@@ -371,7 +351,7 @@ enum TailRemoteCLI {
             }
         }
         guard let target, !target.isEmpty else {
-            return failC("Usage: tailremote wake <peer|mac> [--broadcast <ip>]")
+            return failC("Usage: \(BareumIdentity.commandName) wake <peer|mac> [--broadcast <ip>]") // Bareum
         }
         if let broadcastOverride, !WakeOnLAN.isValidBroadcastIPv4(broadcastOverride) {
             return fail("Invalid broadcast IPv4 address: " + broadcastOverride)
@@ -392,7 +372,7 @@ enum TailRemoteCLI {
                     return fail(error.localizedDescription)
                 }
             }
-            return fail("No cached MAC address found for '" + target + "'. Run `tailremote status` while the peer is online first, or pass a MAC address (XX:XX:XX:XX:XX:XX).")
+            return fail("No cached MAC address found for '" + target + "'. Run `\(BareumIdentity.commandName) status` while the peer is online first, or pass a MAC address (XX:XX:XX:XX:XX:XX).") // Bareum
         }
 
         do {
@@ -434,18 +414,18 @@ enum TailRemoteCLI {
 
         var actions: [String] = []
         if !screenRecording {
-            actions.append("Enable Screen Recording for TailRemote in System Settings -> Privacy & Security -> Screen Recording.")
+            actions.append("Enable Screen Recording for \(BareumIdentity.productName) in System Settings -> Privacy & Security -> Screen Recording.") // Bareum
         }
         if !accessibility {
-            actions.append("Enable Accessibility for TailRemote in System Settings -> Privacy & Security -> Accessibility.")
+            actions.append("Enable Accessibility for \(BareumIdentity.productName) in System Settings -> Privacy & Security -> Accessibility.") // Bareum
         }
         let tailscaleReady = url?.isEmpty == false && networkError == nil
         let directReady = directEnabled && boolVal(direct, "listening") && !directURLs.isEmpty && direct?["error"] == nil
         if !tailscaleReady && !directReady {
-            actions.append(rawStr(direct, "error") ?? networkError ?? "Connect Tailscale and enable HTTPS on your tailnet, or enable Direct Network (`tailremote direct on`).")
+            actions.append(rawStr(direct, "error") ?? networkError ?? "Connect Tailscale and enable HTTPS on your tailnet, or enable Direct Network (`\(BareumIdentity.commandName) direct on`).") // Bareum
         }
         if displays.isEmpty {
-            actions.append("No display detected. Run `tailremote display add --width 1920 --height 1080 --hidpi` to create a virtual display.")
+            actions.append("No display detected. Run `\(BareumIdentity.commandName) display add --width 1920 --height 1080 --hidpi` to create a virtual display.") // Bareum
         }
 
         let ready = actions.isEmpty
@@ -472,7 +452,7 @@ enum TailRemoteCLI {
         outKV("Device:   ", rawStr(status, "name") ?? "Mac")
         if let version, !version.isEmpty {
             if let availableVersion, !availableVersion.isEmpty, availableVersion != version {
-                outKV("Version:  ", version + " (" + availableVersion + " available; run `tailremote update`)")
+                outKV("Version:  ", version + " (" + availableVersion + " available; run `\(BareumIdentity.commandName) update`)") // Bareum
             } else {
                 outKV("Version:  ", version)
             }
@@ -523,8 +503,8 @@ enum TailRemoteCLI {
         }
         if !actions.isEmpty { printSectionC("\nAction required:", actions) }
         if !hints.isEmpty { printSectionC("\nHints:", hints) }
-        if !actions.isEmpty || !hints.isEmpty {
-            puts("\nHelp:     https://tailremote.com/SKILL.md")
+        if let helpURL = BareumIdentity.helpURL, !actions.isEmpty || !hints.isEmpty { // Bareum
+            puts("\nHelp:     \(helpURL.absoluteString)") // Bareum
         }
         return 0
     }
@@ -676,7 +656,7 @@ enum TailRemoteCLI {
 
     @inline(never)
     private static func localRequest(method: UnsafePointer<CChar>, path: String, body: Data?, timeout: TimeInterval = 5) -> LocalRequestResult {
-        guard let url = URL(string: "http://127.0.0.1:17581" + path) else { return .transportError("Invalid local API URL.") }
+        guard let url = URL(string: "http://\(TSAccess.localAuthority)" + path) else { return .transportError("Invalid local API URL.") } // Bareum
         let methodStr = String(cString: method)
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         req.httpMethod = methodStr
@@ -684,21 +664,21 @@ enum TailRemoteCLI {
             req.setValue(localKey, forHTTPHeaderField: LocalKeyStore.headerName)
         }
         if methodStr != "GET" && methodStr != "HEAD" {
-            req.setValue("http://127.0.0.1:17581", forHTTPHeaderField: "Origin")
+            req.setValue("http://\(TSAccess.localAuthority)", forHTTPHeaderField: "Origin") // Bareum
         }
         if let body {
             req.httpBody = body
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         let sem = DispatchSemaphore(value: 0)
-        var result: LocalRequestResult = .transportError("Could not reach local TailRemote host.")
+        var result: LocalRequestResult = .transportError("Could not reach local \(BareumIdentity.productName) host.") // Bareum
         URLSession.shared.dataTask(with: req) { data, response, error in
             if let http = response as? HTTPURLResponse {
                 result = .response(http.statusCode, data)
             } else if let urlErr = error as? URLError, urlErr.code == .cannotConnectToHost {
                 result = .notRunning
             } else {
-                result = .transportError(error?.localizedDescription ?? "Could not reach local TailRemote host.")
+                result = .transportError(error?.localizedDescription ?? "Could not reach local \(BareumIdentity.productName) host.") // Bareum
             }
             sem.signal()
         }.resume()
@@ -717,23 +697,7 @@ enum TailRemoteCLI {
     }
 
     @inline(never)
-    private static func resolveAppBundleURL() -> URL {
-        if let exec = Bundle.main.executableURL?.resolvingSymlinksInPath() {
-            let bundle = exec.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            if bundle.pathExtension == "app" {
-                return bundle
-            }
-        }
-        let bundleURL = Bundle.main.bundleURL.resolvingSymlinksInPath()
-        if bundleURL.pathExtension == "app" {
-            return bundleURL
-        }
-        let systemApp = URL(fileURLWithPath: "/Applications/TailRemote.app")
-        if FileManager.default.fileExists(atPath: systemApp.path) {
-            return systemApp
-        }
-        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/TailRemote.app")
-    }
+    private static func resolveAppBundleURL() -> URL? { BareumIdentity.locateApp() } // Bareum
 
     @inline(never)
     private static func intFlag(_ flag: UnsafePointer<CChar>, in args: [String]) -> Int? {

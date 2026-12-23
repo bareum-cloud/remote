@@ -50,7 +50,7 @@ final class AppLanguage {
 
     func t(_ key: String, _ args: [String: String] = [:]) -> String {
         let code = resolvedCode
-        let raw = Self.strings[code]?[key] ?? Self.strings["en"]?[key] ?? key
+        let raw = BareumIdentity.localizedProductText(Self.strings[code]?[key] ?? Self.strings["en"]?[key] ?? key) // Bareum
         guard !args.isEmpty else { return raw }
         var out = raw
         for (k, v) in args {

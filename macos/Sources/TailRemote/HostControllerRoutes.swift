@@ -23,7 +23,7 @@ extension HostController {
         switch (req.method, req.path) {
         case ("GET", "/api/device"):
             var devicePayload: [String: Any] = [
-                "service": "tailremote",
+                "service": BareumIdentity.deviceService, // Bareum
                 "name": deviceName,
                 "deviceType": Self.localDeviceType,
                 "viewing": media.hasViewer(address: req.clientIP),
@@ -203,7 +203,7 @@ extension HostController {
             }
         }
         guard !isSameDeviceRequest(req) else {
-            throw PlatformError("This is your own Mac. Choose another desktop from the TailRemote menu.", status: 409)
+            throw PlatformError("This is your own Mac. Choose another desktop from the \(BareumIdentity.productName) menu.", status: 409) // Bareum
         }
         do {
             let parsed = try parseOffer(req)

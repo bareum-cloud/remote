@@ -153,7 +153,7 @@ enum UITestHarness {
         model.performBatch {
             model.screenRecording = true
             model.accessibility = true
-            model.remoteURL = "https://smoke-mac.ts.net:7443"
+            model.remoteURL = "https://smoke-mac.example:\(BareumIdentity.remotePort)" // Bareum
             model.networkError = nil
             model.directEnabled = true
             model.directToken = "0123456789abcdef0123456789abcdef"
@@ -398,7 +398,7 @@ enum UITestHarness {
                 let online = (nextRand(&state) & 1) == 1
                 let conns = online ? Int(nextRand(&state) % 3) : 0
                 model.performBatch {
-                    model.remoteURL = online ? "https://fuzz.ts.net:7443" : nil
+                    model.remoteURL = online ? "https://fuzz.example:\(BareumIdentity.remotePort)" : nil // Bareum
                     model.networkError = online ? nil : "HTTPS required"
                     model.connections = conns
                 }

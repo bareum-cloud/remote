@@ -91,7 +91,7 @@ final class HostController {
         if let enabled { next.enabled = enabled }
         if let port {
             guard DirectNetworkConfig.isValidPort(port) else {
-                throw PlatformError("Direct port must be between 1024 and 65535 (excluding 7443 and 17581).", status: 400)
+                throw PlatformError(BareumIdentity.directPortError, status: 400) // Bareum
             }
             next.port = port
         }

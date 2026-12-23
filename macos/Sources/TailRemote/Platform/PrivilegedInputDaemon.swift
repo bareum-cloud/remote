@@ -8,9 +8,9 @@ import SystemConfiguration
 /// Manages the embedded SMAppService LaunchDaemon used to inject HID events on the macOS Lock Screen.
 @MainActor
 enum PrivilegedDaemonService {
-    static let plistName = "com.reddawn.tailremote.daemon.plist"
-    nonisolated static let socketDirectory = "/var/run/tailremote"
-    nonisolated static let socketPath = "/var/run/tailremote/input.sock"
+    static let plistName = BareumIdentity.daemonLabel + ".plist" // Bareum
+    nonisolated static let socketDirectory = BareumIdentity.socketDirectory // Bareum
+    nonisolated static let socketPath = BareumIdentity.socketPath // Bareum
 
     static var service: SMAppService {
         SMAppService.daemon(plistName: plistName)

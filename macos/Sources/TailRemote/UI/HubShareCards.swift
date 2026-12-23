@@ -241,7 +241,7 @@ final class PortEditorViewController: NSViewController {
         textField.translatesAutoresizingMaskIntoConstraints = false
         textField.bezelStyle = .roundedBezel
         textField.font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
-        textField.placeholderString = "7444"
+        textField.placeholderString = String(BareumIdentity.lanPort) // Bareum
         textField.stringValue = String(initialPort)
         textField.target = self
         textField.action = #selector(submitDraftAction(_:))

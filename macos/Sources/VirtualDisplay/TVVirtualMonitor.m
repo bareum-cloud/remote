@@ -27,14 +27,14 @@
 @implementation TVVirtualMonitor {
     CGVirtualDisplay *_display;
 }
-- (instancetype)initWithName:(NSString *)name {
+- (instancetype)initWithName:(NSString *)name vendorID:(uint32_t)vendorID productID:(uint32_t)productID serialNumber:(uint32_t)serialNumber { // Bareum
     if ((self = [super init])) {
         CGVirtualDisplayDescriptor *descriptor = [CGVirtualDisplayDescriptor new];
         [descriptor setDispatchQueue:dispatch_get_main_queue()];
         descriptor.name = name;
-        descriptor.vendorID = 0x5456;
-        descriptor.productID = 1;
-        descriptor.serialNum = 1;
+        descriptor.vendorID = vendorID; // Bareum
+        descriptor.productID = productID; // Bareum
+        descriptor.serialNum = serialNumber; // Bareum
         descriptor.maxPixelsWide = 8192;
         descriptor.maxPixelsHigh = 8192;
         descriptor.sizeInMillimeters = CGSizeMake(520, 325);

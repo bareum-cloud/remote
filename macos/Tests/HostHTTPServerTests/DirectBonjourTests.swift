@@ -47,7 +47,7 @@ final class DirectBonjourTests: XCTestCase {
 
         let exp = expectation(description: "bonjour resolve")
         let resolver = Resolver(exp)
-        let probe = NetService(domain: "local.", type: "_tailremote._tcp.", name: serviceName)
+        let probe = NetService(domain: "local.", type: DirectNetworkAdvertiser.serviceType, name: serviceName) // Bareum
         probe.delegate = resolver
         probe.schedule(in: .main, forMode: .common)
         probe.resolve(withTimeout: 5.0)
@@ -116,7 +116,7 @@ final class DirectBonjourTests: XCTestCase {
 
         let exp = expectation(description: "bonjour tailscale resolve")
         let resolver = Resolver(exp)
-        let probe = NetService(domain: "local.", type: "_tailremote._tcp.", name: serviceName)
+        let probe = NetService(domain: "local.", type: DirectNetworkAdvertiser.serviceType, name: serviceName) // Bareum
         probe.delegate = resolver
         probe.schedule(in: .main, forMode: .common)
         probe.resolve(withTimeout: 5.0)

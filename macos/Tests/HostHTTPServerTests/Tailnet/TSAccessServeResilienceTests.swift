@@ -27,7 +27,7 @@ final class TSAccessServeResilienceTests: XCTestCase {
         let statusFile = tempDir.appendingPathComponent("status.json")
         let serveFile = tempDir.appendingPathComponent("serve.json")
         try Data(statusJSON.utf8).write(to: statusFile)
-        try Data(serveStatusJSON.utf8).write(to: serveFile)
+        try Data(bareumServeFixture(serveStatusJSON).utf8).write(to: serveFile) // Bareum
 
         let scriptURL = tempDir.appendingPathComponent("mock-tailscale")
         let script = """
@@ -115,7 +115,7 @@ final class TSAccessServeResilienceTests: XCTestCase {
         )
 
         let access = try TSAccess.configure(cli: cli)
-        XCTAssertEqual(access.url.absoluteString, "https://mac.tail12345.ts.net:7443")
+        XCTAssertEqual(access.url.absoluteString, "https://mac.tail12345.ts.net:\(TSAccess.remotePort)") // Bareum
         XCTAssertEqual(access.addresses, ["100.64.0.1"])
         XCTAssertEqual(access.peers.count, 1)
         XCTAssertFalse(access.online)

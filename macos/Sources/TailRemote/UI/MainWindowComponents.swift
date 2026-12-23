@@ -456,7 +456,7 @@ final class PeerRow {
         onConnect: @escaping (DesktopPeer) -> Void,
         onWake: @escaping (DesktopPeer) -> Void,
         onCopyURL: @escaping (DesktopPeer) -> Void,
-        onOpenTroubleshooting: @escaping () -> Void
+        onOpenTroubleshooting: (() -> Void)? // Bareum
     ) {
         self.currentPeer = peer
         self.onConnect = onConnect
@@ -478,11 +478,12 @@ final class PeerRow {
         self.relayBars = makeSignalBarsView(isRelayed: true, latencyMs: peer.latencyMs)
         let qIcon = HubTheme.makeSymbolView("questionmark.circle", size: 11, weight: .medium, tint: .systemOrange)
         qIcon.alphaValue = 0.85
+        qIcon.isHidden = onOpenTroubleshooting == nil // Bareum
         qIcon.setContentHuggingPriority(.required, for: .horizontal)
         qIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
         relaySubtitleButton.translatesAutoresizingMaskIntoConstraints = false
         relaySubtitleButton.focusRingCornerRadius = 4
-        relaySubtitleButton.pointingHandCursor = true
+        relaySubtitleButton.pointingHandCursor = onOpenTroubleshooting != nil // Bareum
         relaySubtitleButton.onClick = onOpenTroubleshooting
         let relayStack = HubTheme.makeStack([relayBars, relayLabel, qIcon], orientation: .horizontal, alignment: .centerY, spacing: 5)
         relaySubtitleButton.addSubview(relayStack)
