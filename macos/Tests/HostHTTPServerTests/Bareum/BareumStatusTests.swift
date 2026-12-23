@@ -16,15 +16,14 @@ final class BareumStatusTests: XCTestCase {
                 for surface in BareumStatus.Surface.allCases {
                     let message = try XCTUnwrap(status.blockedText(surface, korean: korean, lanConfigured: lan))
                     let name = "\(surface), Korean: \(korean), LAN: \(lan)"
-                    XCTAssertTrue(message.contains(korean ? "원격 차단" : "Remote blocked"), name)
+                    XCTAssertTrue(message.contains(surface.isCompact ? (korean ? "차단" : "Blocked")
+                                                                    : (korean ? "원격 차단" : "Remote blocked")), name)
                     XCTAssertNil(message.range(of: #"준비됨|활성|연결 중|\bready\b|\bactive\b|\bconnecting\b"#,
                                                  options: [.regularExpression, .caseInsensitive]), name)
-                    if presence == live { XCTAssertTrue(message.contains(korean ? "원본 실행" : "Original running"), name) }
-                    if presence == unknown {
+                    if presence == live && !surface.isCompact { XCTAssertTrue(message.contains(korean ? "원본 실행" : "Original running"), name) }
+                    if presence == unknown && !surface.isCompact {
                         XCTAssertTrue(message.contains(korean ? "확인하지 못함" : "Could not verify"), name)
-                        if !surface.isCompact {
-                            XCTAssertTrue(message.contains(korean ? "Serve 조회 실패" : "Serve query failed"), name)
-                        }
+                        XCTAssertTrue(message.contains(korean ? "Serve 조회 실패" : "Serve query failed"), name)
                     }
                     if !surface.isCompact { XCTAssertTrue(message.contains("09:00 KST"), name) }
                     if surface == .lanCard && lan {
@@ -45,7 +44,6 @@ final class BareumStatusTests: XCTestCase {
                     try XCTUnwrap(status.blockedText(.alert, korean: korean))))
                 XCTAssertNotNil(status.loginDisabledText(korean: korean))
                 XCTAssertNotNil(status.updatesDisabledText(korean: korean))
-                try checkCommands(status)
                 banner.render(status, korean: korean)
                 XCTAssertFalse(banner.arrangedSubviews[0].isHidden)
                 XCTAssertEqual((banner.arrangedSubviews[0].subviews[0] as? NSTextField)?.stringValue,
@@ -71,48 +69,74 @@ final class BareumStatusTests: XCTestCase {
                  aiCopiedTarget: nil, updaterState: .idle, appVersion: "1.2.0")
     }
 
-    @MainActor
-    private func checkCommands(_ status: BareumStatus) throws {
-        let encoded = try JSONEncoder().encode(status)
-        for running in [true, false] {
-            let commands: [(BareumStatus.Surface, String, [String], Int32)] = [
-                (.start, "start", [], 0), (.status, "status", [], running ? 0 : 1),
-                (.url, "url", [], 1), (.directOn, "direct", ["on"], 1), (.help, "--help", [], 0)
-            ]
-            for (surface, command, args, code) in commands {
-                var output: [String] = []
-                var requests = 0
-                var reads = 0
-                var launches = 0
-                XCTAssertEqual(BareumStatusCommand.run(command, args: args, isRunning: { running }, request: {
-                    requests += 1
-                    return encoded
-                }, read: {
-                    reads += 1
-                    return status
-                }, launch: {
-                    launches += 1
-                    return 0
-                }, emit: { output.append($0) }), code)
-                XCTAssertEqual(requests, running ? 1 : 0)
-                XCTAssertEqual(reads, running ? 0 : 1)
-                XCTAssertEqual(launches, !running && surface == .start ? 1 : 0)
-                XCTAssertTrue(output.contains(try XCTUnwrap(status.blockedText(surface, korean: false))))
-                if surface == .help { XCTAssertTrue(output.joined().contains("quit it from its own menu")) }
+    func testStartupErrorPrecedesRemoteBlockAcrossSurfaces() throws {
+        let status = BareumStatus(server: .failed, startupError: "Fixture port unavailable")
+        for surface in BareumStatus.Surface.allCases {
+            let message = try XCTUnwrap(status.blockedText(surface, korean: false))
+            if surface.isCompact {
+                XCTAssertEqual(message, "Err · Blocked")
+                let width = (message as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
+                XCTAssertLessThan(width + 34, 114)
+            } else {
+                XCTAssertTrue(message.hasPrefix("Server error: Fixture port unavailable\nRemote blocked"), surface.rawValue)
             }
         }
-        let unavailable = BareumStatus.readForCommand(running: true, request: { Data() }, read: {
-            XCTFail("실행 중인 앱에서 조회가 실패했습니다.")
-            return status
-        })
-        XCTAssertTrue(unavailable.original.hasUnknown)
-        XCTAssertEqual(unavailable.original.serveFailure, .hostQueryFailed)
+    }
+
+    @MainActor
+    func testStatusEndpointRejectsNonLocalRequestsIndependently() throws {
+        let monitor = BareumStatusMonitor()
+        monitor.setServer(.listening)
+        for local in [false, true] {
+            let request = HostRequest(method: "GET", path: BareumStatus.path, body: Data(), local: local,
+                                      direct: false, directToken: nil, clientIP: nil, hostHeader: nil)
+            let response = try XCTUnwrap(monitor.response(to: request))
+            XCTAssertEqual(response.status, local ? 200 : 403)
+            if local {
+                XCTAssertEqual(try JSONDecoder().decode(BareumStatus.self, from: response.body).server, .listening)
+            }
+        }
+    }
+
+    @MainActor
+    func testWindowRendersStatusChangesAndLoginNoticeWithoutShowingWindow() throws {
+        _ = NSApplication.shared
+        let monitor = BareumStatusMonitor.shared
+        let previous = monitor.current
+        defer { monitor.setServer(previous.server, error: previous.startupError) }
+        monitor.setServer(.starting)
+        let model = HubViewModel(host: HostController(), onSyncTailnet: { $0() }, onOpenPeer: { _ in },
+                                 onPeersUpdated: { _ in }, readRecent: { [:] })
+        let controller = HubViewController(model: model)
+        _ = controller.view
+        // 허브 값은 바꾸지 않고 상태 알림만 보낸다.
+        let state = model.makeState()
+        controller.render(state)
+        let korean = AppLanguage.shared.resolvedCode == "ko"
+        XCTAssertEqual(controller.launchAtLoginCheckbox.toolTip, monitor.current.loginDisabledText(korean: korean))
+        XCTAssertNotNil(controller.launchAtLoginCheckbox.toolTip)
+        monitor.setServer(.failed, error: "Fixture port unavailable")
+        XCTAssertEqual(controller.statusLabel.stringValue, korean ? "오류 · 차단" : "Err · Blocked")
+        XCTAssertTrue(visibleLabels(in: controller.view).contains(where: { $0.contains("Fixture port unavailable") }))
+    }
+
+    func testAppStartsStatusPollingDuringLaunch() throws {
+        let app = try String(contentsOf: sourceRoot().appendingPathComponent("App.swift"), encoding: .utf8)
+        let launch = try XCTUnwrap(app.components(separatedBy: "func applicationDidFinishLaunching").last)
+            .components(separatedBy: "private var logTailnetErrors")[0]
+        XCTAssertTrue(launch.contains("if !uiTestMode { monitor.start {"))
+        XCTAssertLessThan(try XCTUnwrap(launch.range(of: "monitor.start")).lowerBound,
+                          try XCTUnwrap(launch.range(of: "if !loginLaunch { showMainWindow")).lowerBound)
+    }
+
+    private func sourceRoot() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/TailRemote")
     }
 
     func testSourceStatusWritersMatchPresentationMatrix() throws {
-        let source = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/TailRemote")
+        let source = sourceRoot()
         let files = try XCTUnwrap(FileManager.default.enumerator(at: source, includingPropertiesForKeys: nil))
         let auditedWriters = try NSRegularExpression(pattern:
             #"\bblockedText\(\.[A-Za-z]+|surface = \.[A-Za-z]+|"#
@@ -136,7 +160,7 @@ final class BareumStatusTests: XCTestCase {
         let cli: Set<BareumStatus.Surface> = [.start, .status, .url, .directOn, .help]
         for surface in BareumStatus.Surface.allCases {
             let prefix = cli.contains(surface) ? "surface = ." : "blockedText(."
-            expected[prefix + surface.rawValue] = surface == .menuTitle ? 2 : 1
+            expected[prefix + surface.rawValue] = 1
         }
         let localizationUses = [
             "devices.connect": 3, "devices.connected": 2, "devices.controlling": 1, "devices.emptySub": 1,
@@ -163,15 +187,41 @@ final class BareumStatusTests: XCTestCase {
         let first = BareumOriginalPresence(app: .present, daemon: .absent, serve: .absent)
         let second = BareumOriginalPresence(app: .absent, daemon: .absent, serve: .unknown)
         var readings = [first, second]
-        let monitor = BareumStatusMonitor(read: { BareumStatus(original: readings.isEmpty ? second : readings.removeFirst(), checkedAt: Date()) })
+        let monitor = BareumStatusMonitor(idleInterval: .milliseconds(20), read: { BareumStatus(original: readings.isEmpty ? second : readings.removeFirst(), checkedAt: Date()) })
         let changed = expectation(description: "처음 확인한 뒤 창 없이 다시 확인한다")
-        monitor.start(interval: .milliseconds(20)) { status in
+        monitor.start { status in
             if status.original == second { changed.fulfill() }
         }
         await fulfillment(of: [changed], timeout: 1)
         monitor.stop()
         XCTAssertEqual(monitor.current.original, second)
         XCTAssertNotNil(monitor.current.checkedAt)
+    }
+
+    @MainActor
+    func testWindowVisibilityReschedulesPolling() async {
+        let initial = expectation(description: "첫 조회")
+        let visible = expectation(description: "창이 보일 때 두 번 조회")
+        let hidden = expectation(description: "창을 닫은 뒤에는 짧은 간격으로 조회하지 않음")
+        hidden.isInverted = true
+        var reads = 0
+        var closed = false
+        let monitor = BareumStatusMonitor(idleInterval: .seconds(30), visibleInterval: .milliseconds(25)) {
+            reads += 1
+            if reads == 1 { initial.fulfill() }
+            if reads == 3 { visible.fulfill() }
+            if closed { hidden.fulfill() }
+            return BareumStatus(checkedAt: Date())
+        }
+        monitor.start { _ in }
+        defer { monitor.stop() }
+        await fulfillment(of: [initial], timeout: 1)
+        monitor.setWindowVisible(true)
+        await fulfillment(of: [visible], timeout: 1)
+        monitor.setWindowVisible(false)
+        closed = true
+        await fulfillment(of: [hidden], timeout: 0.15)
+        XCTAssertEqual(reads, 3)
     }
 
     func testOnlyLoopbackCanReachLocalManagementEvenWithoutForwardingHeaders() {

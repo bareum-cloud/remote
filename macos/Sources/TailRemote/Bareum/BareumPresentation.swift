@@ -50,50 +50,84 @@ extension BareumIdentity {
 
 @MainActor
 enum BareumStatusCommand {
+    static var runningApp: NSRunningApplication? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: BareumIdentity.bundleIdentifier)
+            .first { !$0.isTerminated && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
+    }
+
     static func run(
-        _ command: String,
+        _ command: BareumCLICommand,
         args: [String],
-        isRunning: () -> Bool = {
-            NSRunningApplication.runningApplications(withBundleIdentifier: BareumIdentity.bundleIdentifier)
-                .contains { !$0.isTerminated && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
-        },
+        isRunning: () -> Bool,
         request: () -> Data?,
-        read: (() -> BareumStatus)? = nil,
+        startupError: () -> String?,
+        read: () -> BareumStatus,
         launch: () throws -> Int32,
-        emit: (String) -> Void = { print($0) }
+        launchWait: Duration = .seconds(3),
+        emit: (String) -> Void
     ) -> Int32? {
         let policy = BareumStatus()
-        if command == "update", let reason = policy.updatesDisabledText(korean: false) {
+        if command == .update, let reason = policy.updatesDisabledText(korean: false) {
             emit(reason)
             return 1
         }
 
         let surface: BareumStatus.Surface
         switch command {
-        case "help", "--help", "-h": surface = .help
-        case "start": surface = .start
-        case "status": surface = .status
-        case "url": surface = .url
-        case "direct" where args.first == "on": surface = .directOn
+        case .help, .longHelp, .shortHelp: surface = .help
+        case .start: surface = .start
+        case .status: surface = .status
+        case .url: surface = .url
+        case .direct where args.first == BareumCLICommand.Direct.on.rawValue: surface = .directOn
         default: return nil
         }
         guard policy.remoteBlocked else { return nil }
-        let running = isRunning()
-        let status = BareumStatus.readForCommand(running: running, request: request, read: read)
+
+        var running = isRunning()
+        let launching = surface == .start && !running
+        if launching, (try? launch()) != 0 {
+            var status = read()
+            status.startupError = "Could not launch \(BareumIdentity.productName)."
+            if let text = status.blockedText(surface, korean: false) { emit(text) }
+            return 1
+        }
+
+        let deadline = ContinuousClock.now + launchWait
+        var reply: BareumStatus?
+        var failure: String?
+        repeat {
+            running = running || isRunning()
+            if running {
+                if let data = request(),
+                   let status = try? JSONDecoder().decode(BareumStatus.self, from: data) {
+                    reply = status
+                    if status.server != .starting { break }
+                }
+                if let error = startupError() {
+                    failure = error
+                    break
+                }
+            }
+            guard launching && ContinuousClock.now < deadline else { break }
+            Thread.sleep(forTimeInterval: 0.1)
+        } while true
+
+        var status = reply ?? (running || launching ? BareumStatus(server: .unreachable) : read())
+        // 상태를 요청한 빌드의 차단 정책은 응답 내용으로 바뀌지 않는다.
+        status.remoteBlocked = policy.remoteBlocked
+        if let failure {
+            status.server = .failed
+            status.startupError = failure
+        } else if reply == nil && status.server == .unreachable && surface != .start && surface != .status {
+            status.original.serveFailure = .hostQueryFailed
+        }
         if surface == .help { emit(BareumIdentity.commandHelp) }
         if let text = status.blockedText(surface, korean: false) { emit(text) }
 
         switch surface {
-        case .start where !running:
-            guard (try? launch()) == 0 else {
-                emit("Could not launch \(BareumIdentity.productName).")
-                return 1
-            }
-            emit("Host launch requested.")
-            return 0
         case .start, .status:
-            emit(running ? "Host process is running." : "Host process is stopped.")
-            return running ? 0 : 1
+            emit(status.serverDescription)
+            return status.server == .listening ? 0 : 1
         case .help:
             return 0
         default:

@@ -264,7 +264,7 @@ struct TSAccess: Sendable {
         guard hasTrustedParentDirectories(for: resolved, uid: uid) else { return false }
         if path.hasPrefix("/Applications/Tailscale.app/") ||
            path.hasPrefix("/Applications/Tailscale.localized/Tailscale.app/") {
-            return hasValidTailscaleAppSignature(at: resolved)
+            return BareumSignatureCache.validate(at: resolved, verify: hasValidTailscaleAppSignature(at:)) // Bareum
         }
         return true
     }

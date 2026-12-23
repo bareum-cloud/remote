@@ -35,7 +35,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         super.init()
     }
     private var server: HostHTTPServer!
-    private var startupError: String?
     private var peers: [DesktopPeer] = []
     private var discoveryMessage: String = AppLanguage.t("menu.looking")
     private var menuDiscoveryGen: UInt64 = 0
@@ -88,11 +87,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let loginLaunch = headlessLaunch || NSAppleEventManager.shared().currentAppleEvent?
             .paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == AEKeyword(keyAELaunchedAsLogInItem)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) // Bareum
-        statusItem.button?.image = Self.makeStatusBarIcon()
+        statusItem.button?.image = BareumStatusMonitor.shared.current.remoteBlocked // Bareum
+            ? NSImage(systemSymbolName: "circle.fill", accessibilityDescription: BareumIdentity.productName) // Bareum
+            : Self.makeStatusBarIcon() // Bareum
         statusItem.button?.imagePosition = .imageLeading // Bareum
         let monitor = BareumStatusMonitor.shared // Bareum
         renderBareumMenuStatus(monitor.current) // Bareum
         if !uiTestMode { monitor.start { [weak self] in self?.renderBareumMenuStatus($0) } } // Bareum
+        monitor.setServer(.starting) // Bareum
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -151,9 +153,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         Task {
-            do { try await server.run() }
-            catch {
-                startupError = error.localizedDescription
+            do { // Bareum
+                try await server.run() // Bareum
+                monitor.setServer(.stopped) // Bareum
+            } catch { // Bareum
+                monitor.setServer(.failed, error: error.localizedDescription) // Bareum
+                if !uiTestMode { BareumHostFailure.record(error.localizedDescription) } // Bareum
                 NSLog("TailRemote HTTP: %@", error.localizedDescription)
             }
         }
@@ -180,6 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             do {
                 try await self.server.waitUntilListening()
+                guard monitor.current.server == .starting else { return } // Bareum
+                monitor.setServer(.listening) // Bareum
                 if self.host.directConfig.enabled {
                     self.host.updateDirect(enabled: true) { [weak self] result in
                         if case .failure(let error) = result {
@@ -199,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.startTailnetObservers()
                 await self.connectTailnet()
             } catch {
-                self.startupError = error.localizedDescription
+                monitor.setServer(.failed, error: error.localizedDescription) // Bareum
             }
         }
     }
@@ -372,11 +379,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let title = BareumStatusMonitor.shared.current.blockedText(.menuTitle, korean: AppLanguage.shared.resolvedCode == "ko") ?? startupError ?? (host.access == nil // Bareum
-            ? AppLanguage.t("menu.local")
-            : AppLanguage.t("menu.connected", ["count": "\(host.media.sessionCount)"]))
-        menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
-        menu.addItem(.separator())
+        if !BareumStatusMonitor.shared.current.remoteBlocked { // Bareum
+            let title = host.access == nil ? AppLanguage.t("menu.local") : AppLanguage.t("menu.connected", ["count": "\(host.media.sessionCount)"]) // Bareum
+            menu.addItem(withTitle: title, action: nil, keyEquivalent: "") // Bareum
+            menu.addItem(.separator()) // Bareum
+        } // Bareum
         for item in makePeerItems() {
             menu.addItem(item)
         }

@@ -9,6 +9,12 @@ struct BareumStatus: Codable, Equatable {
         var isCompact: Bool { self == .windowBadge || self == .menuTitle }
     }
 
+    enum Server: String, Codable {
+        case stopped, starting, listening, failed, unreachable
+    }
+
+    var server: Server = .stopped
+    var startupError: String?
     var remoteBlocked = BareumGateState().blocksRemote
     var original = BareumOriginalPresence()
     var checkedAt: Date?
@@ -16,19 +22,11 @@ struct BareumStatus: Codable, Equatable {
 
     @MainActor
     static func read() async -> Self {
-        let app = BareumOriginalPresence.appState()
-        return await Task.detached(priority: .utility) {
-            Self(original: .read(app: app), checkedAt: Date())
+        var original = await Task.detached(priority: .utility) {
+            BareumOriginalPresence.read(app: .unknown)
         }.value
-    }
-
-    @MainActor
-    static func readForCommand(running: Bool, request: () -> Data?, read: (() -> Self)? = nil) -> Self {
-        guard running else { return read?() ?? readLocally() }
-        guard let data = request(), let status = try? JSONDecoder().decode(Self.self, from: data) else {
-            return Self(original: .init(serveFailure: .hostQueryFailed), checkedAt: Date())
-        }
-        return status
+        original.app = BareumOriginalPresence.appState()
+        return Self(original: original, checkedAt: Date())
     }
 
     @MainActor
@@ -37,12 +35,20 @@ struct BareumStatus: Codable, Equatable {
     }
 
     func blockedText(_ surface: Surface, korean: Bool, lanConfigured: Bool = false) -> String? {
-        guard remoteBlocked else { return nil }
-        var text = korean ? "원격 차단" : "Remote blocked"
+        let blocked = korean ? "원격 차단" : "Remote blocked"
+        let error = startupError.map { (korean ? "서버 오류: " : "Server error: ") + $0 }
         if surface.isCompact {
-            if original.hasPresence { text += korean ? " · 원본 실행" : " · Original running" }
-            if original.hasUnknown { text += korean ? " · 확인하지 못함" : " · Could not verify" }
-            return text
+            let shortBlock = korean ? "차단" : "Blocked"
+            let shortError = korean ? "오류" : "Err"
+            let words = [error == nil ? nil : shortError, remoteBlocked ? shortBlock : nil].compactMap { $0 }
+            return words.isEmpty ? nil : words.joined(separator: " · ")
+        }
+        guard remoteBlocked || error != nil else { return nil }
+        var text = [error, remoteBlocked ? blocked : nil].compactMap { $0 }.joined(separator: "\n")
+        guard remoteBlocked else { return text }
+        if [.banner, .menuList, .menuTooltip].contains(surface), error == nil {
+            if server == .listening { text += korean ? "\n로컬 서버 실행 중" : "\nLocal server listening" }
+            if server == .starting { text += korean ? "\n로컬 서버 시작 중" : "\nLocal server starting" }
         }
         if surface == .lanCard && lanConfigured {
             text += korean ? " · LAN 설정 켜짐" : " · LAN setting is on"
@@ -55,6 +61,21 @@ struct BareumStatus: Codable, Equatable {
             text += "\n" + (korean ? "확인 시각 " : "Checked ") + Self.kst(checkedAt)
         }
         return text
+    }
+
+    var serverDescription: String {
+        switch server {
+        case .stopped: return "Host process is stopped."
+        case .starting: return "Local server is starting."
+        case .listening: return "Local server is listening."
+        case .failed: return "Local server stopped with an error."
+        case .unreachable: return "Could not read status from the running host."
+        }
+    }
+
+    func directResultText(enabled: Bool) -> String? {
+        guard remoteBlocked else { return nil }
+        return "Remote blocked · LAN setting is " + (enabled ? "on." : "off.")
     }
 
     private static func kst(_ date: Date) -> String {
@@ -88,31 +109,110 @@ final class BareumStatusMonitor {
     static let didChange = Notification.Name("BareumStatusDidChange")
 
     private let read: @MainActor () async -> BareumStatus
-    private var task: Task<Void, Never>?
+    private let idleInterval: Duration
+    private let visibleInterval: Duration
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var scheduled: Task<Void, Never>?
+    private var isReading = false
+    private var refreshPending = false
+    private var windowVisible = false
+    private var onChange: ((BareumStatus) -> Void)?
     private(set) var current = BareumStatus()
 
-    init(read: @escaping @MainActor () async -> BareumStatus = { await BareumStatus.read() }) {
+    init(idleInterval: Duration = .seconds(30), visibleInterval: Duration = .seconds(4),
+         read: @escaping @MainActor () async -> BareumStatus = { await BareumStatus.read() }) {
+        self.idleInterval = idleInterval
+        self.visibleInterval = visibleInterval
         self.read = read
     }
 
-    func start(interval: Duration = .seconds(4), onChange: @escaping (BareumStatus) -> Void) {
-        guard task == nil else { return }
-        task = Task { [weak self, read] in
-            while !Task.isCancelled {
-                let status = await read()
-                guard let self, !Task.isCancelled else { return }
-                self.current = status
-                onChange(self.current)
-                NotificationCenter.default.post(name: Self.didChange, object: self)
-                try? await Task.sleep(for: interval)
+    func start(onChange: @escaping (BareumStatus) -> Void) {
+        guard self.onChange == nil else { return }
+        self.onChange = onChange
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspaceObservers = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification].map { name in
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                MainActor.assumeIsolated {
+                    let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                    guard app?.bundleIdentifier == BareumOriginalPresence.bundleIdentifier, let self else { return }
+                    var status = self.current
+                    status.original.app = BareumOriginalPresence.appState()
+                    self.publish(status)
+                    self.refresh()
+                }
             }
+        }
+        refresh()
+    }
+
+    func setWindowVisible(_ visible: Bool) {
+        guard windowVisible != visible else { return }
+        windowVisible = visible
+        if visible {
+            refresh()
+        } else if !isReading {
+            scheduleCheck(after: idleInterval)
         }
     }
 
-    func stop() {
-        task?.cancel()
-        task = nil
+    func refresh() {
+        guard onChange != nil else { return }
+        if isReading {
+            refreshPending = true
+        } else {
+            scheduleCheck(after: .zero)
+        }
     }
+
+    func setServer(_ server: BareumStatus.Server, error: String? = nil) {
+        var status = current
+        status.server = server
+        status.startupError = error
+        publish(status)
+    }
+
+    private func scheduleCheck(after delay: Duration) {
+        scheduled?.cancel()
+        guard onChange != nil else { return }
+        scheduled = Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled, let self else { return }
+            self.scheduled = nil
+            await self.check()
+        }
+    }
+
+    private func check() async {
+        isReading = true
+        let reading = await read()
+        isReading = false
+        guard onChange != nil else { return }
+        var status = current
+        status.original = reading.original
+        status.checkedAt = reading.checkedAt
+        publish(status)
+        let interval = windowVisible ? visibleInterval : idleInterval
+        let delay: Duration = refreshPending ? .zero : interval
+        refreshPending = false
+        scheduleCheck(after: delay)
+    }
+
+    private func publish(_ status: BareumStatus) {
+        guard status != current else { return }
+        current = status
+        onChange?(status)
+        NotificationCenter.default.post(name: Self.didChange, object: self)
+    }
+
+    func stop() {
+        for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        workspaceObservers.removeAll()
+        onChange = nil
+        refreshPending = false
+        scheduled?.cancel()
+        scheduled = nil
+    }
+
 }
 
 extension BareumStatusMonitor {

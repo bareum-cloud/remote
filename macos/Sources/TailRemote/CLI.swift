@@ -1,17 +1,23 @@
 import AppKit
 import Foundation
 
-enum TailRemoteCLI {
+struct TailRemoteCLI { // Bareum
     private static let notRunningMsg = "\(BareumIdentity.productName) is not running. Run `\(BareumIdentity.commandName) start` first." // Bareum
+    typealias Request = (String, String, Data?, TimeInterval) -> LocalRequestResult // Bareum
+    var request: Request = { localRequest(method: $0, path: $1, body: $2, timeout: $3) } // Bareum
+    var read: @MainActor () -> BareumStatus = { BareumStatus.readLocally() } // Bareum
+    var isRunning: @MainActor () -> Bool = { BareumStatusCommand.runningApp != nil } // Bareum
+    var startupError: @MainActor () -> String? = { BareumStatusCommand.runningApp.flatMap { BareumHostFailure.read(for: $0) } } // Bareum
+    var launch: () throws -> Int32 = launchHost // Bareum
+    var launchWait: Duration = .seconds(3) // Bareum
+    var stopHost: () -> Bool = terminateHosts // Bareum
+    var loadDirect: () -> DirectNetworkConfig = { SettingsStore.loadDirectNetwork() } // Bareum
+    var saveDirect: (DirectNetworkConfig) throws -> Void = { try SettingsStore.saveDirectNetwork($0) } // Bareum
+    var emit: (String, UnsafeMutablePointer<FILE>) -> Void = { fputs($0 + "\n", $1) } // Bareum
 
     static func shouldHandle(_ args: [String]) -> Bool {
         guard args.count >= 2 else { return false }
-        switch args[1] {
-        case "start", "stop", "url", "status", "update", "display", "direct", "wake", "help", "--help", "-h":
-            return true
-        default:
-            return false
-        }
+        return BareumCLICommand(rawValue: args[1]) != nil // Bareum
     }
 
     static func activateExistingIfRunning() {
@@ -26,64 +32,49 @@ enum TailRemoteCLI {
 
     @MainActor // Bareum
     static func run(_ args: [String]) -> Never {
-        let cmd = args[1]
-        let rest = Array(args.dropFirst(2))
-
-        if let code = handleBareumStatusCommand(cmd, args: rest) { exit(code) } // Bareum
-        let code: Int32
-        switch cmd {
-        case "help", "--help", "-h":
-            printHelp()
-            code = 0
-        case "start":
-            code = runStart(args: rest)
-        case "stop":
-            code = runStop()
-        case "url":
-            code = runURL()
-        case "status":
-            code = runStatus()
-        case "update":
-            code = runUpdate()
-        case "display":
-            code = runDisplay(args: rest)
-        case "direct":
-            code = runDirect(args: rest)
-        case "wake":
-            code = runWake(args: rest)
-        default:
-            printHelp()
-            code = 2
-        }
-        exit(code)
-    }
-    @MainActor // Bareum
-    private static func handleBareumStatusCommand(_ command: String, args: [String]) -> Int32? { // Bareum
-        BareumStatusCommand.run(command, args: args, request: { // Bareum
-            guard case .response(200, let data) = localRequest(method: "GET", path: BareumStatus.path, body: nil, timeout: 0.75) else { return nil } // Bareum
-            return data // Bareum
-        }, launch: { // Bareum
-            guard let app = resolveAppBundleURL() else { return 1 } // Bareum
-            return try runOpen(["-g", "-a", app.path, "--args", "--headless"]) // Bareum
-        }) // Bareum
+        exit(TailRemoteCLI().execute(Array(args.dropFirst()))) // Bareum
     } // Bareum
-
-    @inline(never)
-    private static func printHelp() {
-        puts(BareumIdentity.commandHelp) // Bareum
-    }
+    @MainActor // Bareum
+    func execute(_ args: [String]) -> Int32 { // Bareum
+        guard let cmd = args.first.flatMap(BareumCLICommand.init(rawValue:)) else { // Bareum
+            out(BareumIdentity.commandHelp) // Bareum
+            return 2 // Bareum
+        } // Bareum
+        let rest = Array(args.dropFirst()) // Bareum
+        if let code = BareumStatusCommand.run(cmd, args: rest, isRunning: isRunning, request: { // Bareum
+            guard case .response(200, let data) = request("GET", BareumStatus.path, nil, 0.75) else { return nil } // Bareum
+            return data // Bareum
+        }, startupError: startupError, read: read, launch: launch, launchWait: launchWait, emit: out) { return code } // Bareum
+        switch cmd {
+        case .help, .longHelp, .shortHelp: // Bareum
+            out(BareumIdentity.commandHelp) // Bareum
+            return 0 // Bareum
+        case .start: return runStart(args: rest) // Bareum
+        case .stop: return runStop() // Bareum
+        case .url: return runURL() // Bareum
+        case .status: return runStatus() // Bareum
+        case .update: return runUpdate() // Bareum
+        case .display: return runDisplay(args: rest) // Bareum
+        case .direct: return runDirect(args: rest) // Bareum
+        case .wake: return runWake(args: rest) // Bareum
+        } // Bareum
+    } // Bareum
+    private static func launchHost() throws -> Int32 { // Bareum
+        guard let app = resolveAppBundleURL() else { return 1 } // Bareum
+        return try runOpen(["-g", "-a", app.path, "--args", "--headless"]) // Bareum
+    } // Bareum
 
     // MARK: - Commands
 
     @inline(never)
-    private static func runStart(args: [String]) -> Int32 {
+    private func runStart(args: [String]) -> Int32 { // Bareum
         if let status = fetchStatus(), rawStr(status, "url") != nil {
             return emitStatus(status, includePeers: false)
         }
 
-        guard let appURL = resolveAppBundleURL() else { return fail("Could not locate \(BareumIdentity.bundleName).") } // Bareum
+        guard let appURL = Self.resolveAppBundleURL() else { return fail("Could not locate \(BareumIdentity.bundleName).") } // Bareum
         do {
-            _ = try runOpen(["-g", "-a", appURL.path, "--args", "--headless"])
+            _ = try Self.runOpen(["-g", "-a", appURL.path, "--args", "--headless"]) // Bareum
         } catch {
             return fail("Could not launch \(BareumIdentity.productName): " + error.localizedDescription) // Bareum
         }
@@ -108,21 +99,20 @@ enum TailRemoteCLI {
     }
 
     @inline(never)
-    private static func runStop() -> Int32 {
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: BareumIdentity.bundleIdentifier) // Bareum
-        let myPID = ProcessInfo.processInfo.processIdentifier
-        var stopped = 0
-        for app in running where app.processIdentifier != myPID {
-            if app.terminate() { stopped += 1 }
-        }
-        puts(stopped > 0 ? "Stopped \(BareumIdentity.productName)." : "\(BareumIdentity.productName) is not running.") // Bareum
+    private func runStop() -> Int32 { // Bareum
+        out(stopHost() ? "Stopped \(BareumIdentity.productName)." : "\(BareumIdentity.productName) is not running.") // Bareum
         return 0
     }
 
+    private static func terminateHosts() -> Bool { // Bareum
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: BareumIdentity.bundleIdentifier) // Bareum
+        let myPID = ProcessInfo.processInfo.processIdentifier // Bareum
+        return running.filter { $0.processIdentifier != myPID }.map { $0.terminate() }.contains(true) // Bareum
+    } // Bareum
     @inline(never)
-    private static func runURL() -> Int32 {
+    private func runURL() -> Int32 { // Bareum
         guard let status = fetchStatus() else {
-            return fail(notRunningMsg)
+            return fail(Self.notRunningMsg) // Bareum
         }
         guard let url = rawStr(status, "url"), !url.isEmpty else {
             return fail(rawStr(status, "networkError") ?? "Tailscale HTTPS URL is not ready yet.")
@@ -132,21 +122,21 @@ enum TailRemoteCLI {
     }
 
     @inline(never)
-    private static func runStatus() -> Int32 {
+    private func runStatus() -> Int32 { // Bareum
         guard let status = fetchStatus() else {
-            fputs("Status:   Not running\n", stderr)
+            writeLine("Status:   Not running", stderr) // Bareum
             emitPeers(stream: stderr)
-            fputs("\nAction required:\n  - \(BareumIdentity.productName) is not running. Run `\(BareumIdentity.commandName) start`.\n", stderr) // Bareum
+            writeLine("\nAction required:\n  - \(BareumIdentity.productName) is not running. Run `\(BareumIdentity.commandName) start`.", stderr) // Bareum
             return 1
         }
         return emitStatus(status, includePeers: true)
     }
 
     @inline(never)
-    private static func runUpdate() -> Int32 {
-        switch localRequest(method: "POST", path: "/api/update/check", body: nil, timeout: 15) {
+    private func runUpdate() -> Int32 { // Bareum
+        switch request("POST", "/api/update/check", nil, 15) { // Bareum
         case .notRunning:
-            return fail(notRunningMsg)
+            return fail(Self.notRunningMsg) // Bareum
         case .transportError(let message):
             return fail(message)
         case .response(let code, let data):
@@ -162,16 +152,16 @@ enum TailRemoteCLI {
             let state = rawStr(update, "state") ?? "idle"
             if available.isEmpty || available == current || state == "idle" {
                 if current.isEmpty {
-                    puts("Up to date.")
+                    out("Up to date.") // Bareum
                 } else {
                     out("Up to date (" + current + ").")
                 }
                 return 0
             }
 
-            switch localRequest(method: "POST", path: "/api/update/install", body: nil, timeout: 15) {
+            switch request("POST", "/api/update/install", nil, 15) { // Bareum
             case .notRunning:
-                return fail(notRunningMsg)
+                return fail(Self.notRunningMsg) // Bareum
             case .transportError(let message):
                 return fail(message)
             case .response(let installCode, let installData):
@@ -185,7 +175,7 @@ enum TailRemoteCLI {
     }
 
     @inline(never)
-    private static func discoverPeerLines() -> (lines: [String], error: String?) {
+    private func discoverPeerLines() -> (lines: [String], error: String?) { // Bareum
         do {
             let nodes = try TSAccess.peersSync()
             let peers = try PeerDiscovery.discoverSync(recent: [:], nodes: nodes)
@@ -220,18 +210,21 @@ enum TailRemoteCLI {
     }
 
     @inline(never)
-    private static func runDisplay(args: [String]) -> Int32 {
-        guard let action = args.first else {
+    private func runDisplay(args: [String]) -> Int32 { // Bareum
+        guard let raw = args.first else { // Bareum
             return failC("Usage: \(BareumIdentity.commandName) display add --width W --height H [--hidpi] | remove") // Bareum
         }
+        guard let action = BareumCLICommand.Display(rawValue: raw) else { // Bareum
+            return fail("Unknown display subcommand: " + raw) // Bareum
+        } // Bareum
         switch action {
-        case "add":
+        case .add: // Bareum
             let width = intFlag("--width", in: args) ?? 1920
             let height = intFlag("--height", in: args) ?? 1080
             let hiDPI = args.contains("--hidpi")
             let json = "{\"width\":" + String(width) + ",\"height\":" + String(height)
                 + ",\"hiDPI\":" + (hiDPI ? "true" : "false") + "}"
-            let result = localRequest(method: "POST", path: "/api/displays", body: Data(json.utf8))
+            let result = request("POST", "/api/displays", Data(json.utf8), 5) // Bareum
             guard case .response(let code, let data) = result, code == 200,
                   let obj = parseJSON(data) else {
                 return failRequest(result, fallback: "Could not create virtual display.")
@@ -243,7 +236,7 @@ enum TailRemoteCLI {
             outKV("Display:  ", dims(w, h) + " (" + dims(pw, ph) + " px)")
             return 0
 
-        case "remove":
+        case .remove: // Bareum
             var virtualID: String?
             if let status = fetchStatus() {
                 for d in dictsVal(status, "displays") where boolVal(d, "isVirtual") {
@@ -252,31 +245,32 @@ enum TailRemoteCLI {
                 }
             }
             guard let id = virtualID else {
-                return failC("No virtual display is active.")
+                return failC("No virtual display found.") // Bareum
             }
-            let result = localRequest(method: "DELETE", path: "/api/displays/" + id, body: nil)
+            let result = request("DELETE", "/api/displays/" + id, nil, 5) // Bareum
             guard case .response(let code, _) = result, code == 200 else {
                 return failRequest(result, fallback: "Could not remove virtual display.")
             }
-            puts("Display:  removed")
+            out("Display:  removed") // Bareum
             return 0
 
-        default:
-            return fail("Unknown display subcommand: " + action)
         }
     }
 
     @inline(never)
-    private static func runDirect(args: [String]) -> Int32 {
-        guard let action = args.first else {
+    private func runDirect(args: [String]) -> Int32 { // Bareum
+        guard let raw = args.first else { // Bareum
             return failC("Usage: \(BareumIdentity.commandName) direct on [--port N] | off | rotate-token") // Bareum
         }
+        guard let action = BareumCLICommand.Direct(rawValue: raw) else { // Bareum
+            return fail("Unknown direct subcommand: " + raw) // Bareum
+        } // Bareum
         var setEnabled: Bool?
         var setPort: Int?
         var rotateToken = false
         let json: String
         switch action {
-        case "on":
+        case .on: // Bareum
             setEnabled = true
             setPort = intFlag("--port", in: args)
             if let p = setPort {
@@ -284,20 +278,18 @@ enum TailRemoteCLI {
             } else {
                 json = "{\"enabled\":true}"
             }
-        case "off":
+        case .off: // Bareum
             setEnabled = false
             json = "{\"enabled\":false}"
-        case "rotate-token":
+        case .rotateToken: // Bareum
             rotateToken = true
             json = "{\"rotateToken\":true}"
-        default:
-            return fail("Unknown direct subcommand: " + action)
         }
 
-        let result = localRequest(method: "POST", path: "/api/direct", body: Data(json.utf8), timeout: 10)
+        let result = request("POST", "/api/direct", Data(json.utf8), 10) // Bareum
         switch result {
         case .notRunning:
-            var cfg = SettingsStore.loadDirectNetwork()
+            var cfg = loadDirect() // Bareum
             if let enabled = setEnabled { cfg.enabled = enabled }
             if let port = setPort {
                 guard DirectNetworkConfig.isValidPort(port) else {
@@ -309,10 +301,11 @@ enum TailRemoteCLI {
                 cfg.token = DirectNetworkConfig.generateToken()
             }
             do {
-                try SettingsStore.saveDirectNetwork(cfg)
+                try saveDirect(cfg) // Bareum
             } catch {
                 return fail(error.localizedDescription)
             }
+            if let text = BareumStatus().directResultText(enabled: cfg.enabled) { out(text); return 0 } // Bareum
             var urls: [String] = []
             for iface in DirectNetwork.interfaces() {
                 urls.append(DirectNetwork.shareURL(ip: iface.address, port: cfg.port, token: cfg.token))
@@ -328,6 +321,7 @@ enum TailRemoteCLI {
                 return fail(extractError(data) ?? "Could not update Direct Network settings.")
             }
             let enabled = boolVal(obj, "enabled")
+            if let text = BareumStatus().directResultText(enabled: enabled) { out(text); return 0 } // Bareum
             let port = optInt(obj, "port") ?? Int(DirectNetworkConfig.defaultPort)
             let state = enabled ? "enabled" : "disabled"
             outKV("Direct:   ", state + " (port " + String(port) + ")")
@@ -338,7 +332,7 @@ enum TailRemoteCLI {
     }
 
     @inline(never)
-    private static func runWake(args: [String]) -> Int32 {
+    private func runWake(args: [String]) -> Int32 { // Bareum
         var target: String?
         var broadcastOverride: String?
         var i = 0
@@ -351,7 +345,7 @@ enum TailRemoteCLI {
                 broadcastOverride = args[i + 1]
                 i += 2
             } else if arg == "--help" || arg == "-h" {
-                puts("Usage: \(BareumIdentity.commandName) wake <peer|mac> [--broadcast <ip>]") // Bareum
+                out("Usage: \(BareumIdentity.commandName) wake <peer|mac> [--broadcast <ip>]") // Bareum
                 return 0
             } else if arg.hasPrefix("-") {
                 return fail("Unknown flag: " + arg)
@@ -410,7 +404,7 @@ enum TailRemoteCLI {
     // MARK: - Helpers
 
     @inline(never)
-    private static func emitStatus(_ status: NSDictionary, includePeers: Bool) -> Int32 {
+    private func emitStatus(_ status: NSDictionary, includePeers: Bool) -> Int32 { // Bareum
         let screenRecording = boolVal(status, "screenRecording")
         let accessibility = boolVal(status, "accessibility")
         let url = rawStr(status, "url")
@@ -480,15 +474,15 @@ enum TailRemoteCLI {
         #endif
         let codecList = strsVal(status, "codecs").joined(separator: ",")
         outKV("Host:     ", "macOS " + osStr + " (" + arch + "), codecs=" + (codecList.isEmpty ? "none" : codecList))
-        puts(ready ? "Status:   Ready" : "Status:   Action required")
+        out(ready ? "Status:   Ready" : "Status:   Action required") // Bareum
         outKV("URL:      ", url ?? "(unavailable)")
         if directEnabled {
             printSection("Direct:   enabled (port " + String(directPort) + ")", directURLs)
         } else {
-            puts("Direct:   disabled")
+            out("Direct:   disabled") // Bareum
         }
         if displays.isEmpty {
-            puts("Displays: none")
+            out("Displays: none") // Bareum
         } else {
             var lines: [String] = []
             for d in displays { lines.append(formatDisplayLine(d)) }
@@ -502,7 +496,7 @@ enum TailRemoteCLI {
         } else if connections > 0 {
             outKV("Sessions: ", String(connections))
         } else {
-            puts("Sessions: none")
+            out("Sessions: none") // Bareum
         }
         if let lastErr = str(status, "lastSessionError") {
             outKV("LastError: ", lastErr)
@@ -516,99 +510,91 @@ enum TailRemoteCLI {
         if !actions.isEmpty { printSectionC("\nAction required:", actions) }
         if !hints.isEmpty { printSectionC("\nHints:", hints) }
         if let helpURL = BareumIdentity.helpURL, !actions.isEmpty || !hints.isEmpty { // Bareum
-            puts("\nHelp:     \(helpURL.absoluteString)") // Bareum
+            out("\nHelp:     \(helpURL.absoluteString)") // Bareum
         }
         return 0
     }
 
     @inline(never)
-    private static func emitPeers(stream: UnsafeMutablePointer<FILE>) {
+    private func emitPeers(stream: UnsafeMutablePointer<FILE>) { // Bareum
         let peers = discoverPeerLines()
         if let error = peers.error, !error.isEmpty {
             writeLine("Peers:    unavailable (" + error + ")", stream)
         } else if peers.lines.isEmpty {
-            fputs("Peers:    none\n", stream)
+            writeLine("Peers:    none", stream) // Bareum
         } else {
             printSectionC("Peers:", peers.lines, stream: stream)
         }
     }
 
-    @inline(never) private static func parseJSON(_ data: Data?) -> NSDictionary? {
+    @inline(never) private func parseJSON(_ data: Data?) -> NSDictionary? { // Bareum
         data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? NSDictionary }
     }
-    @inline(never) private static func val(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> Any? {
+    @inline(never) private func val(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> Any? { // Bareum
         dict?[String(cString: key)]
     }
-    @inline(never) private static func rawStr(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> String? {
+    @inline(never) private func rawStr(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> String? { // Bareum
         val(dict, key) as? String
     }
-    @inline(never) private static func str(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> String? {
+    @inline(never) private func str(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> String? { // Bareum
         guard let raw = (val(dict, key) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty else { return nil }
         return raw
     }
-    @inline(never) private static func boolVal(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> Bool {
+    @inline(never) private func boolVal(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> Bool { // Bareum
         (val(dict, key) as? Bool) == true
     }
-    @inline(never) private static func optInt(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> Int? {
+    @inline(never) private func optInt(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> Int? { // Bareum
         val(dict, key) as? Int
     }
-    @inline(never) private static func intVal(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> Int {
+    @inline(never) private func intVal(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> Int { // Bareum
         let v = val(dict, key)
         if let i = v as? Int { return i }
         if let d = v as? Double { return Int(d.rounded()) }
         return 0
     }
-    @inline(never) private static func dictVal(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> NSDictionary? {
+    @inline(never) private func dictVal(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> NSDictionary? { // Bareum
         val(dict, key) as? NSDictionary
     }
-    @inline(never) private static func dictsVal(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> [NSDictionary] {
+    @inline(never) private func dictsVal(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> [NSDictionary] { // Bareum
         val(dict, key) as? [NSDictionary] ?? []
     }
-    @inline(never) private static func strsVal(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> [String] {
+    @inline(never) private func strsVal(_ dict: NSDictionary?, _ key: UnsafePointer<CChar>) -> [String] { // Bareum
         val(dict, key) as? [String] ?? []
     }
-    @inline(never) private static func appendMeta(_ dst: inout String, _ part: String) {
+    @inline(never) private func appendMeta(_ dst: inout String, _ part: String) { // Bareum
         if !dst.isEmpty { dst += ", " }
         dst += part
     }
-    @inline(never) private static func appendMetaC(_ dst: inout String, _ part: UnsafePointer<CChar>) {
+    @inline(never) private func appendMetaC(_ dst: inout String, _ part: UnsafePointer<CChar>) { // Bareum
         appendMeta(&dst, String(cString: part))
     }
-    @inline(never) private static func dims(_ w: Int, _ h: Int) -> String {
+    @inline(never) private func dims(_ w: Int, _ h: Int) -> String { // Bareum
         String(w) + "x" + String(h)
     }
-    @inline(never) private static func writeLine(_ line: String, _ stream: UnsafeMutablePointer<FILE>) {
-        fputs(line, stream)
-        fputc(0x0A, stream)
-    }
-    @inline(never) private static func out(_ line: String) { writeLine(line, stdout) }
-    @inline(never) private static func outKV(_ prefix: UnsafePointer<CChar>, _ value: String) {
-        fputs(prefix, stdout)
-        writeLine(value, stdout)
-    }
+    @inline(never) private func writeLine(_ line: String, _ stream: UnsafeMutablePointer<FILE>) { // Bareum
+        emit(line, stream) // Bareum
+    } // Bareum
+    @inline(never) private func out(_ line: String) { writeLine(line, stdout) } // Bareum
+    @inline(never) private func outKV(_ prefix: UnsafePointer<CChar>, _ value: String) { // Bareum
+        out(String(cString: prefix) + value) // Bareum
+    } // Bareum
 
     @inline(never)
-    private static func printSection(_ header: String, _ items: [String], stream: UnsafeMutablePointer<FILE> = stdout) {
+    private func printSection(_ header: String, _ items: [String], stream: UnsafeMutablePointer<FILE> = stdout) { // Bareum
         writeLine(header, stream)
         for item in items {
-            fputs("  - ", stream)
-            writeLine(item, stream)
+            writeLine("  - " + item, stream) // Bareum
         }
     }
 
     @inline(never)
-    private static func printSectionC(_ header: UnsafePointer<CChar>, _ items: [String], stream: UnsafeMutablePointer<FILE> = stdout) {
-        fputs(header, stream)
-        fputc(0x0A, stream)
-        for item in items {
-            fputs("  - ", stream)
-            writeLine(item, stream)
-        }
+    private func printSectionC(_ header: UnsafePointer<CChar>, _ items: [String], stream: UnsafeMutablePointer<FILE> = stdout) { // Bareum
+        printSection(String(cString: header), items, stream: stream) // Bareum
     }
 
     @inline(never)
-    private static func formatDisplayLine(_ display: NSDictionary) -> String {
+    private func formatDisplayLine(_ display: NSDictionary) -> String { // Bareum
         let name = str(display, "name") ?? str(display, "id") ?? "Display"
         let width = intVal(display, "width"), height = intVal(display, "height")
         let pixelWidth = intVal(display, "pixelWidth"), pixelHeight = intVal(display, "pixelHeight")
@@ -628,7 +614,7 @@ enum TailRemoteCLI {
     }
 
     @inline(never)
-    private static func formatSessionLine(_ session: NSDictionary) -> String {
+    private func formatSessionLine(_ session: NSDictionary) -> String { // Bareum
         let width = intVal(session, "width"), height = intVal(session, "height")
         let fps = intVal(session, "fps")
         let isDirect = boolVal(session, "direct")
@@ -646,30 +632,30 @@ enum TailRemoteCLI {
         return str(session, "id") ?? "active"
     }
 
-    private enum LocalRequestResult {
+    enum LocalRequestResult { // Bareum
         case response(Int, Data?)
         case notRunning
         case transportError(String)
     }
 
     @inline(never)
-    private static func failRequest(_ result: LocalRequestResult, fallback: UnsafePointer<CChar>) -> Int32 {
+    private func failRequest(_ result: LocalRequestResult, fallback: UnsafePointer<CChar>) -> Int32 { // Bareum
         if case .transportError(let msg) = result { return fail(msg) }
         if case .response(_, let data) = result, let err = extractError(data) { return fail(err) }
         return failC(fallback)
     }
 
     @inline(never)
-    private static func fetchStatus() -> NSDictionary? {
-        guard case .response(let code, let data) = localRequest(method: "GET", path: "/api/status", body: nil),
+    private func fetchStatus() -> NSDictionary? { // Bareum
+        guard case .response(let code, let data) = request("GET", "/api/status", nil, 5), // Bareum
               code == 200 else { return nil }
         return parseJSON(data)
     }
 
     @inline(never)
-    private static func localRequest(method: UnsafePointer<CChar>, path: String, body: Data?, timeout: TimeInterval = 5) -> LocalRequestResult {
+    private static func localRequest(method: String, path: String, body: Data?, timeout: TimeInterval) -> LocalRequestResult { // Bareum
         guard let url = URL(string: "http://\(TSAccess.localAuthority)" + path) else { return .transportError("Invalid local API URL.") } // Bareum
-        let methodStr = String(cString: method)
+        let methodStr = method // Bareum
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         req.httpMethod = methodStr
         if let localKey = LocalKeyStore.read() {
@@ -703,6 +689,8 @@ enum TailRemoteCLI {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         proc.arguments = arguments
+        proc.standardOutput = FileHandle.nullDevice // Bareum
+        proc.standardError = FileHandle.nullDevice // Bareum
         try proc.run()
         proc.waitUntilExit()
         return proc.terminationStatus
@@ -712,28 +700,24 @@ enum TailRemoteCLI {
     private static func resolveAppBundleURL() -> URL? { BareumIdentity.locateApp() } // Bareum
 
     @inline(never)
-    private static func intFlag(_ flag: UnsafePointer<CChar>, in args: [String]) -> Int? {
+    private func intFlag(_ flag: UnsafePointer<CChar>, in args: [String]) -> Int? { // Bareum
         guard let idx = args.firstIndex(of: String(cString: flag)), idx + 1 < args.count else { return nil }
         return Int(args[idx + 1])
     }
 
     @inline(never)
-    private static func extractError(_ data: Data?) -> String? {
+    private func extractError(_ data: Data?) -> String? { // Bareum
         rawStr(parseJSON(data), "error")
     }
 
     @inline(never)
-    private static func fail(_ message: String) -> Int32 {
-        fputs("Error: ", stderr)
-        writeLine(message, stderr)
+    private func fail(_ message: String) -> Int32 { // Bareum
+        writeLine("Error: " + message, stderr) // Bareum
         return 1
     }
 
     @inline(never)
-    private static func failC(_ message: UnsafePointer<CChar>) -> Int32 {
-        fputs("Error: ", stderr)
-        fputs(message, stderr)
-        fputc(0x0A, stderr)
-        return 1
+    private func failC(_ message: UnsafePointer<CChar>) -> Int32 { // Bareum
+        fail(String(cString: message)) // Bareum
     }
 }

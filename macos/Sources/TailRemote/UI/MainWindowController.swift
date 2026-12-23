@@ -82,6 +82,7 @@ final class MainWindowController: NSObject {
             nc.addObserver(self, selector: #selector(windowDidBecomeKey(_:)), name: NSWindow.didBecomeKeyNotification, object: win)
             nc.addObserver(self, selector: #selector(windowWillStartLiveResize(_:)), name: NSWindow.willStartLiveResizeNotification, object: win)
             nc.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: win)
+            nc.addObserver(self, selector: #selector(bareumWindowVisibilityChanged), name: NSWindow.didChangeOcclusionStateNotification, object: win) // Bareum
             win.repositionTrafficLights()
             window = win
             fitWindowHeight(to: controller.naturalContentHeight())
@@ -96,6 +97,7 @@ final class MainWindowController: NSObject {
         suppressNextBecomeKeyRefresh = !shouldRefresh && !(window?.isKeyWindow ?? false)
         NSApp.setActivationPolicy(.regular)
         window?.makeKeyAndOrderFront(nil)
+        bareumWindowVisibilityChanged() // Bareum
         window?.repositionTrafficLights()
         NSApp.activate(ignoringOtherApps: true)
         if !uiTestMode { startPolling() }
@@ -156,7 +158,11 @@ final class MainWindowController: NSObject {
         }
     }
 
+    @objc private func bareumWindowVisibilityChanged() { // Bareum
+        BareumStatusMonitor.shared.setWindowVisible(window?.occlusionState.contains(.visible) == true) // Bareum
+    } // Bareum
     @objc private func windowWillClose(_ notification: Notification) {
+        BareumStatusMonitor.shared.setWindowVisible(false) // Bareum
         pollTimer?.invalidate()
         pollTimer = nil
         peerTimer?.invalidate()
