@@ -45,7 +45,7 @@ final class DirectShortTokenTests: XCTestCase {
         var addr = sockaddr_in()
         addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_addr.s_addr = INADDR_ANY
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1") // Bareum
         addr.sin_port = 0
         let bound = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -260,9 +260,6 @@ final class DirectShortTokenTests: XCTestCase {
     }
 
     func testPerIPRateLimitIsolationAcrossDistinctClientIPs() async throws {
-        guard let altIP = DirectNetwork.interfaces().first(where: { $0.address != "127.0.0.1" })?.address else {
-            throw XCTSkip("No secondary IPv4 interface available to test distinct client IPs")
-        }
         let directPort = try unusedPort()
         let token = "C5N7P3"
         try await server.configureDirect(DirectNetworkConfig(enabled: true, port: directPort, token: token))
@@ -284,9 +281,9 @@ final class DirectShortTokenTests: XCTestCase {
         XCTAssertEqual(limitedSelfCookie.status, 429)
 
         // Distinct client IP with a valid cookie or fresh login is unaffected.
-        let okAltCookie = try request("/api/state", host: altIP, headers: ["Cookie": "tr_direct=\(token)"], on: directPort)
+        let okAltCookie = try await secondLoopback(server, path: "/api/state", cookie: "tr_direct=\(token)") // Bareum
         XCTAssertEqual(okAltCookie.status, 200)
-        let okAlt = try request("/T/\(token)", host: altIP, on: directPort)
+        let okAlt = try await secondLoopback(server, path: "/T/\(token)") // Bareum
         XCTAssertEqual(okAlt.status, 302)
         XCTAssertTrue((okAlt.headers["set-cookie"] ?? "").contains("tr_direct=\(token)"))
     }

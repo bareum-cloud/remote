@@ -54,7 +54,7 @@ final class BareumCLITests: XCTestCase {
                     }
                 }
                 let code = cli.execute(path)
-                XCTAssertEqual(code, !running && path == ["status"] ? 1 : expected, "\(path), 실행 중: \(running)")
+                XCTAssertEqual(code, !running && path == ["status"] ? 1 : (!running && path == ["direct","on"] ? 0 : expected), "\(path), 실행 중: \(running)")
                 XCTAssertEqual(launches, !running && path == ["start"] ? 1 : 0)
                 XCTAssertFalse(output.isEmpty, "\(path)")
                 let message = output.joined(separator: "\n")
@@ -62,7 +62,7 @@ final class BareumCLITests: XCTestCase {
                                            options: [.regularExpression, .caseInsensitive]), "\(path)")
                 if path == ["direct", "rotate-token"] {
                     XCTAssertEqual(directBody.map { String(decoding: $0, as: UTF8.self) }, #"{"rotateToken":true}"#)
-                    XCTAssertTrue(message.contains("Remote blocked · LAN setting is on."))
+                    XCTAssertTrue(message.contains("LAN setting is on."))
                     if !running { XCTAssertEqual(saved?.enabled, true) }
                 }
                 if ["--help", "-h", "help"].contains(path[0]) {

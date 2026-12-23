@@ -258,10 +258,11 @@ struct TailRemoteCLI { // Bareum
     }
 
     @inline(never)
+    @MainActor // Bareum
     private func runDirect(args: [String]) -> Int32 { // Bareum
         guard let raw = args.first else { // Bareum
             return failC("Usage: \(BareumIdentity.commandName) direct on [--port N] | off | rotate-token") // Bareum
-        }
+        } // Bareum
         guard let action = BareumCLICommand.Direct(rawValue: raw) else { // Bareum
             return fail("Unknown direct subcommand: " + raw) // Bareum
         } // Bareum
@@ -289,6 +290,7 @@ struct TailRemoteCLI { // Bareum
         let result = request("POST", "/api/direct", Data(json.utf8), 10) // Bareum
         switch result {
         case .notRunning:
+            guard !isRunning() else { return fail("Running host unavailable.") } // Bareum
             var cfg = loadDirect() // Bareum
             if let enabled = setEnabled { cfg.enabled = enabled }
             if let port = setPort {
@@ -297,22 +299,15 @@ struct TailRemoteCLI { // Bareum
                 }
                 cfg.port = UInt16(port)
             }
-            if rotateToken || (cfg.enabled && cfg.token.isEmpty) {
-                cfg.token = DirectNetworkConfig.generateToken()
+            if rotateToken { // Bareum
+                cfg.token = BareumAccess.newCode(replacing: cfg.token) // Bareum
             }
             do {
                 try saveDirect(cfg) // Bareum
             } catch {
                 return fail(error.localizedDescription)
             }
-            if let text = BareumStatus().directResultText(enabled: cfg.enabled) { out(text); return 0 } // Bareum
-            var urls: [String] = []
-            for iface in DirectNetwork.interfaces() {
-                urls.append(DirectNetwork.shareURL(ip: iface.address, port: cfg.port, token: cfg.token))
-            }
-            let state = cfg.enabled ? "enabled" : "disabled"
-            outKV("Direct:   ", state + " (port " + String(cfg.port) + "; starts on next `\(BareumIdentity.commandName) start`)") // Bareum
-            if cfg.enabled, !urls.isEmpty { printSectionC("URLs:", urls) }
+            out(BareumStatus.lanResult(enabled: cfg.enabled, failed: false)) // Bareum
             return 0
         case .transportError(let message):
             return fail(message)
@@ -321,12 +316,7 @@ struct TailRemoteCLI { // Bareum
                 return fail(extractError(data) ?? "Could not update Direct Network settings.")
             }
             let enabled = boolVal(obj, "enabled")
-            if let text = BareumStatus().directResultText(enabled: enabled) { out(text); return 0 } // Bareum
-            let port = optInt(obj, "port") ?? Int(DirectNetworkConfig.defaultPort)
-            let state = enabled ? "enabled" : "disabled"
-            outKV("Direct:   ", state + " (port " + String(port) + ")")
-            let urls = strsVal(obj, "urls")
-            if enabled, !urls.isEmpty { printSectionC("URLs:", urls) }
+            out(BareumStatus.lanResult(enabled: enabled, failed: rawStr(obj, "error") != nil)) // Bareum
             return 0
         }
     }

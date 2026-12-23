@@ -29,6 +29,7 @@ final class HostController {
     var networkError: String?
     var displayError: String?
     var directConfig: DirectNetworkConfig = SettingsStore.loadDirectNetwork()
+    var bareumAccess: BareumAccess? // Bareum
     private var directListening = false
     var directError: String?
     var onDirectConfigChanged: ((DirectNetworkConfig, @escaping @MainActor (Error?) -> Void) -> Void)?
@@ -96,7 +97,7 @@ final class HostController {
             next.port = port
         }
         if rotateToken || (next.enabled && next.token.isEmpty) {
-            next.token = DirectNetworkConfig.generateToken()
+            next.token = BareumAccess.newCode(replacing: directConfig.token) // Bareum
         }
         return next
     }
@@ -145,6 +146,7 @@ final class HostController {
             completion(.failure(error))
             return
         }
+        if bareumAccess?.applyCode(next, rotate: rotateToken, host: self, listening: { self.directListening = $0 }, finish: finishDirectUpdate, completion: completion) == true { return } // Bareum
         let applySave: @MainActor (Error?) -> Void = { [weak self] changeError in
             guard let self else {
                 completion(.failure(changeError ?? PlatformError("Host unavailable.", status: 500)))
@@ -157,8 +159,8 @@ final class HostController {
                 return
             }
             do {
-                try SettingsStore.saveDirectNetwork(next)
-                if !next.enabled || next.token != self.directConfig.token {
+                try SettingsStore.saveDirectNetwork(next, to: self.bareumAccess?.url ?? SettingsStore.defaultURL) // Bareum
+                if !next.enabled || !DirectNetworkConfig.constantTimeEqual(next.token, self.directConfig.token) { // Bareum
                     self.media.endDirectViewers()
                 }
                 self.directListening = next.enabled
@@ -291,7 +293,7 @@ final class HostController {
             }
             return try .json(response)
         } catch is ReverseControlActive {
-            return .error("Another device is already controlling this host.", status: 409, code: "reverse-control")
+            return BareumDirection.conflict // Bareum
         } catch let error as PlatformError {
             return .error(error.localizedDescription, status: error.status)
         } catch {

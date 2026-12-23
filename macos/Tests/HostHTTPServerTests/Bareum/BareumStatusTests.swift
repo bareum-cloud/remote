@@ -42,7 +42,7 @@ final class BareumStatusTests: XCTestCase {
                     try XCTUnwrap(status.blockedText(.tailscaleCard, korean: cardKorean))))
                 XCTAssertTrue(status.alertText("Fixture", korean: korean).contains(
                     try XCTUnwrap(status.blockedText(.alert, korean: korean))))
-                XCTAssertNotNil(status.loginDisabledText(korean: korean))
+                XCTAssertNil(status.loginDisabledText(korean: korean))
                 XCTAssertNotNil(status.updatesDisabledText(korean: korean))
                 banner.render(status, korean: korean)
                 XCTAssertFalse(banner.arrangedSubviews[0].isHidden)
@@ -114,7 +114,7 @@ final class BareumStatusTests: XCTestCase {
         controller.render(state)
         let korean = AppLanguage.shared.resolvedCode == "ko"
         XCTAssertEqual(controller.launchAtLoginCheckbox.toolTip, monitor.current.loginDisabledText(korean: korean))
-        XCTAssertNotNil(controller.launchAtLoginCheckbox.toolTip)
+        XCTAssertNil(controller.launchAtLoginCheckbox.toolTip)
         monitor.setServer(.failed, error: "Fixture port unavailable")
         XCTAssertEqual(controller.statusLabel.stringValue, korean ? "오류 · 차단" : "Err · Blocked")
         XCTAssertTrue(visibleLabels(in: controller.view).contains(where: { $0.contains("Fixture port unavailable") }))
@@ -241,5 +241,45 @@ final class BareumStatusTests: XCTestCase {
             })
         }
         XCTAssertFalse(advertiser.isAdvertising)
+    }
+
+    func testStartupAndRevocationWiring() throws {
+        let root = sourceRoot()
+        func source(_ file: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent(file + ".swift"), encoding: .utf8)
+        }
+        let app = try source("App")
+        let install = try XCTUnwrap(app.range(of: "BareumAccess(host: host, gate: server.bareum)"))
+        let run = try XCTUnwrap(app.range(of: "try await server.run()"))
+        let bootstrap = try XCTUnwrap(app.range(of: "bareumAccess?.bootstrap()"))
+        let serve = try XCTUnwrap(app.range(of: "TSAccess.connectWithGrace"))
+        XCTAssertLessThan(install.lowerBound, run.lowerBound)
+        XCTAssertLessThan(run.lowerBound, bootstrap.lowerBound)
+        XCTAssertLessThan(bootstrap.lowerBound, try XCTUnwrap(app.range(of: "await self.connectTailnet()")).lowerBound)
+        XCTAssertTrue(app[..<serve.lowerBound].components(separatedBy: "func executeTailnetSync").last?.contains("server?.bareum.ready == true") == true)
+        XCTAssertFalse(app.contains(".register()"))
+        XCTAssertTrue(try source("HostController").contains("bareumAccess?.applyCode("))
+        XCTAssertTrue(try source("HostControllerRoutes").contains("BareumInput.payload()"))
+        XCTAssertTrue(try source("Platform/PlatformInput").contains("if bareumInput.handle("))
+        XCTAssertTrue(try source("Media/MediaEngine").contains(#"sessions[id]?.sendMessage("session-replaced"); close(sessionID: id)"#))
+    }
+
+    @MainActor
+    func testBothRemotePoliciesInCardsAndWarning() throws {
+        let lang = AppLanguage.shared
+        let korean = lang.resolvedCode == "ko"
+        for required in [true,false] {
+            let status = BareumStatus(server: .listening, remoteBlocked: false, requireCode: required)
+            let lan = DirectShareCard()
+            let tail = TailscaleShareCard()
+            lan.update(state: hubState(lan: true), lang: lang, status: status)
+            tail.update(state: hubState(lan: true), lang: lang, status: status)
+            for (surface, view) in [(BareumStatus.Surface.lanCard,lan.view),(.tailscaleCard,tail.view)] {
+                let text = try XCTUnwrap(status.blockedText(surface, korean: korean))
+                XCTAssertTrue(visibleLabels(in: view).contains { $0.contains(text) })
+            }
+            XCTAssertEqual(status.accessWarning(tailnet: true, lanError: false, korean: korean).isEmpty, required)
+            XCTAssertFalse(status.accessWarning(tailnet: false, lanError: false, korean: korean).isEmpty)
+        }
     }
 }

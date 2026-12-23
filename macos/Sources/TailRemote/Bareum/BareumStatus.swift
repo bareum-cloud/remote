@@ -15,10 +15,11 @@ struct BareumStatus: Codable, Equatable {
 
     var server: Server = .stopped
     var startupError: String?
-    var remoteBlocked = BareumGateState().blocksRemote
+    var remoteBlocked = true
     var original = BareumOriginalPresence()
     var checkedAt: Date?
-    var loginAllowed = BareumGateState.allowsPublication
+    var loginAllowed = true
+    var requireCode = true
 
     @MainActor
     static func read() async -> Self {
@@ -35,6 +36,14 @@ struct BareumStatus: Codable, Equatable {
     }
 
     func blockedText(_ surface: Surface, korean: Bool, lanConfigured: Bool = false) -> String? {
+        if !remoteBlocked && startupError == nil {
+            let protected = surface == .lanCard || requireCode
+            let mode = protected ? (korean ? "코드 필요" : "Code required")
+                : (korean ? "코드 없이 열림(경고)" : "Open without code (warning)")
+            if surface.isCompact || [.lanCard,.tailscaleCard,.devices,.menuList].contains(surface) { return mode }
+            let detail = original.message(korean: korean)
+            return [mode, detail, checkedAt.map(Self.kst)].compactMap { $0 }.joined(separator: "\n")
+        }
         let blocked = korean ? "원격 차단" : "Remote blocked"
         let error = startupError.map { (korean ? "서버 오류: " : "Server error: ") + $0 }
         if surface.isCompact {
@@ -73,9 +82,9 @@ struct BareumStatus: Codable, Equatable {
         }
     }
 
-    func directResultText(enabled: Bool) -> String? {
-        guard remoteBlocked else { return nil }
-        return "Remote blocked · LAN setting is " + (enabled ? "on." : "off.")
+    static func lanResult(enabled: Bool, failed: Bool) -> String {
+        if failed { return "Settings saved. LAN listener unavailable." }
+        return "LAN setting is " + (enabled ? "on." : "off.")
     }
 
     private static func kst(_ date: Date) -> String {
@@ -164,9 +173,17 @@ final class BareumStatusMonitor {
         }
     }
 
+    func setGate(_ gate: BareumGateState) {
+        var status = current
+        status.remoteBlocked = !gate.ready
+        status.requireCode = gate.required
+        publish(status)
+    }
+
     func setServer(_ server: BareumStatus.Server, error: String? = nil) {
         var status = current
         status.server = server
+        if server != .listening { status.remoteBlocked = true }
         status.startupError = error
         publish(status)
     }
@@ -225,4 +242,33 @@ extension BareumStatusMonitor {
 
 extension BareumStatus {
     static let path = "/api/bareum-status"
+}
+
+extension BareumStatus {
+    func withMode(_ text: String, surface: Surface, korean: Bool) -> String {
+        guard !remoteBlocked, let mode = blockedText(surface, korean: korean) else { return text }
+        return text + " · " + mode
+    }
+
+    func badge(_ availability: String, korean: Bool) -> String {
+        let mode = blockedText(.windowBadge, korean: korean)
+        if remoteBlocked || startupError != nil || !requireCode { return mode ?? availability }
+        return availability
+    }
+
+    func accessWarning(tailnet: Bool, lanError: Bool, korean: Bool) -> String {
+        if tailnet {
+            return requireCode ? "" : (korean ? "테일넷의 모든 기기가 코드 없이 조작할 수 있습니다."
+                                               : "All tailnet devices can control this Mac without a code.")
+        }
+        let failure = lanError ? (korean ? "LAN이 열리지 않았습니다. " : "LAN listener unavailable. ") : ""
+        return failure + (korean ? "암호화되지 않습니다. 공용 Wi-Fi에서는 쓰지 마세요."
+                                  : "Unencrypted. Do not use on public Wi-Fi.")
+    }
+
+    func tailnetNotice(error: String?, korean: Bool) -> String? {
+        if remoteBlocked { return blockedText(.tailscaleCard, korean: korean) }
+        guard error != nil, error != TSAccess.AccessError.tunRequired.errorDescription, !TSAccess.isInstalled() else { return nil }
+        return korean ? "Tailscale이 없어 LAN / VPN 방식만 씁니다." : "Tailscale is not installed. Use LAN / VPN."
+    }
 }

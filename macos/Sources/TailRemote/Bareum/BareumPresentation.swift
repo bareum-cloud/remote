@@ -17,7 +17,7 @@ extension BareumIdentity {
           \(commandName) display remove           Remove the virtual display
           \(commandName) direct on [--port N]     Request LAN access
           \(commandName) direct off               Disable the LAN listener
-          \(commandName) direct rotate-token      Generate a new LAN access code
+          \(commandName) direct rotate-token      Replace the access code and disconnect remote sessions
           \(commandName) wake <peer|mac>           Send a Wake-on-LAN packet
           \(commandName) --help                   Show this help message
         """
@@ -78,10 +78,10 @@ enum BareumStatusCommand {
         case .start: surface = .start
         case .status: surface = .status
         case .url: surface = .url
-        case .direct where args.first == BareumCLICommand.Direct.on.rawValue: surface = .directOn
+        case .direct where args.first.flatMap(BareumCLICommand.Direct.init(rawValue:)) != nil: surface = .directOn
         default: return nil
         }
-        guard policy.remoteBlocked else { return nil }
+
 
         var running = isRunning()
         let launching = surface == .start && !running
@@ -113,8 +113,7 @@ enum BareumStatusCommand {
         } while true
 
         var status = reply ?? (running || launching ? BareumStatus(server: .unreachable) : read())
-        // 상태를 요청한 빌드의 차단 정책은 응답 내용으로 바뀌지 않는다.
-        status.remoteBlocked = policy.remoteBlocked
+
         if let failure {
             status.server = .failed
             status.startupError = failure
@@ -124,6 +123,8 @@ enum BareumStatusCommand {
         if surface == .help { emit(BareumIdentity.commandHelp) }
         if let text = status.blockedText(surface, korean: false) { emit(text) }
 
+        if surface == .directOn && (args.first != "on" || !running || !status.remoteBlocked) { return nil }
+        if surface == .url && !status.remoteBlocked { return nil }
         switch surface {
         case .start, .status:
             emit(status.serverDescription)

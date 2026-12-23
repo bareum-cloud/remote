@@ -86,7 +86,7 @@ actor HostHTTPServer {
     typealias DownloadLookup = @Sendable (String) async -> (url: URL, name: String)?
     typealias TailscaleProxyVerifier = @Sendable (_ clientIP: String, _ clientPort: UInt16, _ serverPort: UInt16) -> Bool
 
-    var bareum = BareumGateState() // Bareum
+    nonisolated let bareum = BareumGateState() // Bareum
     private let listener: TailHTTPServer
     private let pacer: HTTPTransferPacer
     private var directListener: TailHTTPServer?
@@ -97,7 +97,7 @@ actor HostHTTPServer {
     private var directGeneration: UInt64 = 0
     var authFailures: [String: [Date]] = [:]
 
-    private let webRoot: URL
+    let webRoot: URL // Bareum
     private let handler: Handler
     private let createUpload: UploadCreator
     private let downloadLookup: DownloadLookup
@@ -254,7 +254,7 @@ actor HostHTTPServer {
         }
 
         // Start the new listener before stopping the existing one.
-        let newServer = TailHTTPServer(host: config.port == 0 ? "127.0.0.1" : "0.0.0.0", port: config.port, reuse: true, pacer: pacer) // Bareum
+        let newServer = TailHTTPServer(host: config.port == 0 || bareum.upstream ? "127.0.0.1" : "0.0.0.0", port: config.port, reuse: true, pacer: pacer) // Bareum
         let newTask = Task {
             do { try await newServer.run { request in await self.httpResponseDirect(to: request) } }
             catch is CancellationError { }
@@ -327,7 +327,7 @@ actor HostHTTPServer {
         guard local || isVerifiedRemote else {
             return .error("Unknown host.", status: 403)
         }
-        if let response = await bareumLocalResponse(to: request, local: local, port: boundPort, proxyVerifier: tailscaleProxyVerifier, webRoot: webRoot) { return response } // Bareum
+        if let response = await bareumLocalResponse(to: request, local: local, port: boundPort, proxyVerifier: tailscaleProxyVerifier, available: remoteAvailable) { return response } // Bareum
         if !local && !remoteAvailable {
             if request.path.hasPrefix("/api/") && request.method != "GET",
                !originMatches(headers["origin"], expected: origin) {

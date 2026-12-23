@@ -99,20 +99,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
-        let defaults = UserDefaults.standard
-        if BareumGateState.allowsPublication && !uiTestMode && !defaults.bool(forKey: "ConfiguredLoginItem") { // Bareum
-            let loginItem = SMAppService.mainApp
-            do {
-                if loginItem.status != .enabled && loginItem.status != .requiresApproval {
-                    try loginItem.register()
-                }
-                defaults.set(true, forKey: "ConfiguredLoginItem")
-            } catch {
-                NSLog("TailRemote login item: %@", error.localizedDescription)
-            }
-            PlatformStatusCache.shared.invalidate()
-        }
-
         let resources = Bundle.main.resourceURL!.appendingPathComponent("Web")
         let transfer = host.transfer
         server = HostHTTPServer(
@@ -141,6 +127,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             },
             localKeyURL: uiTestMode ? nil : LocalKeyStore.defaultURL
         )
+        if !uiTestMode { // Bareum
+            let access = BareumAccess(host: host, gate: server.bareum) // Bareum
+            access.refresh = { [weak self] in self?.mainWindow?.model.refreshLocal() } // Bareum
+        } // Bareum
         host.onDirectConfigChanged = { [server] config, done in
             guard let server else { done(nil); return }
             Task {
@@ -186,16 +176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do {
                 try await self.server.waitUntilListening()
                 guard monitor.current.server == .starting else { return } // Bareum
+                if !uiTestMode { try await self.host.bareumAccess?.bootstrap() } // Bareum
                 monitor.setServer(.listening) // Bareum
-                if self.host.directConfig.enabled {
-                    self.host.updateDirect(enabled: true) { [weak self] result in
-                        if case .failure(let error) = result {
-                            NSLog("TailRemote Direct Network: %@", error.localizedDescription)
-                        } else {
-                            self?.mainWindow?.model.refreshLocal()
-                        }
-                    }
-                }
                 Task { [weak self] in
                     guard let self else { return }
                     do { try await self.host.displays.restoreVirtual() }
@@ -224,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastNetworkPathStatus: NWPath.Status?
 
     private func startTailnetObservers() {
-        guard BareumGateState.allowsPublication else { return } // Bareum
+        guard server?.bareum.ready == true else { return } // Bareum
         if wakeObserver == nil {
             wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification,
@@ -275,13 +257,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func connectTailnet() async {
-        guard BareumGateState.allowsPublication else { return } // Bareum
+        guard server?.bareum.ready == true else { return } // Bareum
         await syncTailnetStatus(logErrors: true)
         mainWindow?.model.refreshPeers(skipSync: true)
     }
 
     private func syncTailnetStatus(logErrors: Bool = false) async {
-        guard BareumGateState.allowsPublication else { return } // Bareum
+        guard server?.bareum.ready == true else { return } // Bareum
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
         if UITestHarness.isEnabled(CommandLine.arguments) { return }
         #endif
@@ -292,6 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var isTailnetOnline: Bool { host.access?.online == true }
 
     private func executeTailnetSync(logErrors: Bool) async -> Bool {
+        guard server?.bareum.ready == true, BareumStatusMonitor.shared.current.server == .listening else { return false } // Bareum
         let wasConnected = isTailnetOnline
         do {
             let access = try await TSAccess.connectWithGrace(wasConnected: wasConnected)
@@ -321,7 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let peerItemTag = 100
 
     private func makePeerItems() -> [NSMenuItem] {
-        if let text = BareumStatusMonitor.shared.current.blockedText(.menuList, korean: AppLanguage.shared.resolvedCode == "ko") { // Bareum
+        if BareumStatusMonitor.shared.current.remoteBlocked, let text = BareumStatusMonitor.shared.current.blockedText(.menuList, korean: AppLanguage.shared.resolvedCode == "ko") { // Bareum
             return text.components(separatedBy: "\n").map { NSMenuItem(title: $0, action: nil, keyEquivalent: "") } // Bareum
         } // Bareum
         if peers.isEmpty {
@@ -374,14 +357,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let tooltip = status.blockedText(.menuTooltip, korean: korean) ?? BareumIdentity.productName // Bareum
         let changed = statusItem.button?.toolTip != tooltip // Bareum
         statusItem.button?.toolTip = tooltip // Bareum
-        if changed, let openMenu, status.remoteBlocked { menuNeedsUpdate(openMenu) } // Bareum
+        if changed, let openMenu { menuNeedsUpdate(openMenu) } // Bareum
     } // Bareum
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         if !BareumStatusMonitor.shared.current.remoteBlocked { // Bareum
             let title = host.access == nil ? AppLanguage.t("menu.local") : AppLanguage.t("menu.connected", ["count": "\(host.media.sessionCount)"]) // Bareum
-            menu.addItem(withTitle: title, action: nil, keyEquivalent: "") // Bareum
+            menu.addItem(withTitle: BareumStatusMonitor.shared.current.withMode(title, surface: .menuList, korean: AppLanguage.shared.resolvedCode == "ko"), action: nil, keyEquivalent: "") // Bareum
             menu.addItem(.separator()) // Bareum
         } // Bareum
         for item in makePeerItems() {

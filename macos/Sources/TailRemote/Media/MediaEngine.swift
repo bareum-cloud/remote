@@ -387,6 +387,7 @@ final class MediaEngine {
         }
     }
 
+    func bareumKick(_ id: String) { sessions[id]?.sendMessage("session-replaced"); close(sessionID: id) } // Bareum
     func close(sessionID: String) {
         let removed = sessions.removeValue(forKey: sessionID)
         removed?.shutdown()

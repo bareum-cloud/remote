@@ -78,6 +78,7 @@ extension HostController {
             if !wakeable.isEmpty { status["wakeablePeers"] = wakeable }
         }
         if let error = media.lastSessionError { status["lastSessionError"] = error }
+        status["bareum"] = BareumInput.payload() // Bareum
         return status
     }
 
@@ -198,7 +199,7 @@ extension HostController {
     @inline(never)
     func handleOffer(_ req: HostRequest) async throws -> Any {
         if req.direct {
-            guard directConfig.enabled, req.directToken == directConfig.token else {
+            guard directConfig.enabled, DirectNetworkConfig.constantTimeEqual(req.directToken ?? "", directConfig.token) else { // Bareum
                 throw PlatformError("Direct access has expired.", status: 401)
             }
         }

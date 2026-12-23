@@ -4,6 +4,7 @@ import XCTest
 @testable import TailRemote
 
 final class BareumGateTests: XCTestCase {
+    private let offerAction = OSAllocatedUnfairLock<(@Sendable () async -> Void)?>(initialState: nil)
     private let handlerCalls = OSAllocatedUnfairLock(initialState: 0)
     private let verifiedProxy = OSAllocatedUnfairLock(initialState: false)
     private let proxyHost = "host.example:7453"
@@ -25,11 +26,15 @@ final class BareumGateTests: XCTestCase {
         let file = root.appendingPathComponent("style.css")
         let instance = HostHTTPServer(
             webRoot: root, port: 0,
-            handler: { [handlerCalls] request in
+            handler: { [handlerCalls, offerAction] request in
+                if request.path == "/api/offer" {
+                    if let action = offerAction.withLock({ $0 }) { await action() }
+                    return try .json(["sessionID": request.direct ? "lan" : "tailnet"])
+                }
                 handlerCalls.withLock { $0 += 1 }
                 if request.path == BareumStatus.path,
                    let response = try await BareumStatusMonitor.shared.response(to: request) { return response }
-                return try .json(["fixture": true, "sessionID": "fixture"])
+                return try .json(["fixture": true])
             },
             createUpload: { _, _, _, _, _, _ in (file, nil, "fixture", nil) },
             downloadLookup: { _ in (file, "sample.css") },
@@ -62,7 +67,8 @@ final class BareumGateTests: XCTestCase {
         let port = lane == .lan ? lanPort : localPort
         let host = authority ?? (lane == .tailnet ? proxyHost : "127.0.0.1:\(port)")
         let origin = (lane == .tailnet ? "https://" : "http://") + host
-        var headers = ["Host: \(host)", "Origin: \(origin)", "Content-Length: \(body.utf8.count)"]
+        var headers = ["Host: \(host)", "Content-Length: \(body.utf8.count)"]
+        if !extraHeaders.contains(where: { $0.hasPrefix("Origin:") }) { headers.append("Origin: \(origin)") }
         if !extraHeaders.contains(where: { $0.lowercased().hasPrefix("connection:") }) {
             headers.append("Connection: close")
         }
@@ -101,8 +107,8 @@ final class BareumGateTests: XCTestCase {
     private func assertDenied(_ lane: Lane) throws {
         for (method, path) in routes {
             let response = try request(method, path, lane: lane)
-            XCTAssertEqual(response.status, 403, "\(lane) \(method) \(path)")
-            XCTAssertNil(response.headers["set-cookie"])
+            XCTAssertEqual(response.status, 403, "\(lane) \(method)")
+            XCTAssertTrue(response.headers["set-cookie"] == nil)
         }
     }
 
@@ -171,7 +177,7 @@ final class BareumGateTests: XCTestCase {
                                 let reply = try request(method, path, lane: lane, authenticated: authenticated,
                                                         extraHeaders: headers)
                                 XCTAssertEqual(reply.status, 403, "\(lane) \(method) \(path)")
-                                XCTAssertNil(reply.headers["set-cookie"])
+                                XCTAssertTrue(reply.headers["set-cookie"] == nil)
                             }
                         }
                     }
@@ -250,7 +256,8 @@ final class BareumGateTests: XCTestCase {
 
     private enum Credential: CaseIterable { case valid, missing, wrong, empty, previous }
     private func prepare(_ code: String, require: Bool = true) async {
-        // 첫 시험은 원격을 닫은 서버에서 실행한다.
+        server.bareum.install(.init())
+        await server.bareum.replace(code: code, key: Data(repeating: 1, count: 32), require: require)
     }
 
     private func matrix(_ lane: Lane, require: Bool = true) async throws {
@@ -317,4 +324,188 @@ final class BareumGateTests: XCTestCase {
     func testLANMatrix() async throws { try await matrix(.lan) }
     func testTailnetMatrix() async throws { try await matrix(.tailnet) }
     func testOpenTailnetMatrix() async throws { try await matrix(.tailnet, require: false) }
+
+    func testCookieScopeExpiryAndPublicDevice() async throws {
+        verifiedProxy.withLock { $0 = true }
+        await prepare(fixtureCode)
+        var values: [String] = []
+        for lane in [Lane.lan, .tailnet] {
+            let login = try request("POST", "/api/auth", lane: lane, body: "{\"token\":\"\(fixtureCode)\"}")
+            let cookie = try XCTUnwrap(login.headers["set-cookie"])
+            XCTAssertTrue(cookie.contains("Max-Age=2592000") && cookie.contains("HttpOnly") &&
+                          cookie.contains("SameSite=Lax") && cookie.contains("Path=/"))
+            XCTAssertEqual(cookie.contains("Secure"), lane == .tailnet)
+            XCTAssertFalse(cookie.contains(fixtureCode))
+            let pair = cookie.components(separatedBy: ";")[0]
+            let value = pair.components(separatedBy: "=")[1]
+            XCTAssertTrue(value.count == 64 && value.allSatisfy(\.isHexDigit))
+            values.append(value)
+            XCTAssertEqual(try request("GET","/api/status", lane: lane, extraHeaders: ["Cookie: " + pair]).status, 200)
+        }
+        XCTAssertTrue(values[0] != values[1])
+        let stale = try request("GET", "/api/status", lane: .tailnet,
+                                extraHeaders: ["Cookie: \(BareumIdentity.tailnetCookieName)=" + values[0]])
+        XCTAssertEqual(stale.status, 401)
+        XCTAssertTrue(stale.headers["set-cookie"]?.contains("Max-Age=0") == true)
+        let device = try request("GET","/api/device",lane: .tailnet)
+        XCTAssertEqual(Set(device.json.keys), ["service","viewing"])
+        XCTAssertEqual(device.json["service"] as? String, BareumIdentity.deviceService)
+        XCTAssertEqual(PeerDiscovery.resolvePeerDisplayName(hostName: "", dnsName: "fixture.example"), "fixture")
+        for method in ["GET","POST"] {
+            XCTAssertEqual(Set(try request(method,"/api/control-state",lane: .tailnet).json.keys), ["viewing"])
+        }
+        await server.markRemoteUnavailable()
+        XCTAssertEqual(try request("GET", "/", lane: .tailnet).status, 503)
+    }
+
+    func testThrottleAndOrigin() async throws {
+        verifiedProxy.withLock { $0 = true }
+        await prepare(fixtureCode)
+        for lane in [Lane.lan, .tailnet] {
+            for _ in 0..<9 {
+                let denied = try request("GET", "/api/status", lane: lane, extraHeaders: ["Cookie: other=x"])
+                XCTAssertEqual(denied.status, 401)
+                XCTAssertTrue(denied.json["authRequired"] as? Bool == true)
+            }
+            XCTAssertEqual(try request("POST", "/api/auth", lane: lane, extraHeaders: ["Origin: https://other.example"]).status, 403)
+            for _ in 0..<5 {
+                _ = try request("POST", "/api/auth", lane: lane, body: "{\"token\":\"invalid\"}")
+            }
+            let limited = try request("POST", "/api/auth", lane: lane, body: "{\"token\":\"\(fixtureCode)\"}")
+            XCTAssertEqual(limited.status, 429)
+            XCTAssertTrue((1...60).contains(Int(limited.headers["retry-after"] ?? "") ?? 0))
+        }
+    }
+
+    func testOldOfferDoesNotSurviveRotation() async throws {
+        let gate = server.bareum
+        let kicked = OSAllocatedUnfairLock(initialState: [String]())
+        let audits = OSAllocatedUnfairLock(initialState: 0)
+        let key = Data(repeating: 2, count: 32)
+        gate.install(.init(kick: { id in kicked.withLock { $0.append(id) } },
+                           audit: { audits.withLock { $0 += 1 } }))
+        XCTAssertEqual(try request("GET","/api/status",lane: .lan).status, 401)
+        await gate.replace(code: fixtureCode, key: key, require: true)
+        for lane in [Lane.lan, .tailnet] {
+            verifiedProxy.withLock { $0 = lane == .tailnet }
+            await gate.replace(code: fixtureCode, key: key, require: true)
+            let before = audits.withLock { $0 }
+            offerAction.withLock { action in
+                action = {
+                    await gate.replace(code: DirectNetworkConfig.generateToken(), key: key, require: true)
+                    XCTAssertEqual(audits.withLock { $0 }, before)
+                }
+            }
+            let result = try offer(lane)
+            XCTAssertEqual(result.status, 503)
+            XCTAssertEqual(result.headers["retry-after"], "1")
+            XCTAssertTrue(gate.sessions.isEmpty)
+            XCTAssertEqual(audits.withLock { $0 }, before + 1)
+        }
+        XCTAssertEqual(kicked.withLock { $0 }, ["lan", "tailnet"])
+    }
+
+    private func offer(_ lane: Lane) throws -> WireResponse {
+        let response = try request("GET", "/t/" + fixtureCode, lane: lane)
+        let pair = try XCTUnwrap(response.headers["set-cookie"]).components(separatedBy: ";")[0]
+        return try request("POST", "/api/offer", lane: lane, extraHeaders: ["Cookie: " + pair])
+    }
+
+    func testRevokeBothLanesAndSingleDisconnect() async throws {
+        verifiedProxy.withLock { $0 = true }
+        let gate = server.bareum
+        let events = OSAllocatedUnfairLock(initialState: [String]())
+        let key = Data(repeating: 3, count: 32)
+        gate.install(.init(kick: { id in events.withLock { $0.append("-" + id) } },
+                           connected: { session in events.withLock { $0.append("+" + session.id) } }))
+        for rotate in [true, false] {
+            events.withLock { $0 = [] }
+            await gate.replace(code: fixtureCode, key: key, require: true)
+            XCTAssertEqual(try offer(.tailnet).status, 200)
+            XCTAssertEqual(try offer(.lan).status, 200)
+            XCTAssertEqual(gate.sessions.count, 2)
+            await gate.replace(code: fixtureCode, key: key, require: false)
+            XCTAssertEqual(gate.sessions.count, 2)
+            await gate.replace(code: rotate ? DirectNetworkConfig.generateToken() : fixtureCode, key: key, require: true)
+            XCTAssertTrue(gate.sessions.isEmpty)
+            XCTAssertEqual(events.withLock { $0.sorted() }, ["+lan","+tailnet","-lan","-tailnet"])
+        }
+        XCTAssertEqual(try offer(.lan).status, 200)
+        await gate.disconnect("lan")
+        XCTAssertTrue(gate.sessions.isEmpty)
+        XCTAssertEqual(events.withLock { $0.last }, "-lan")
+    }
+
+    func testMissingCodeAndWindowBoundary() async throws {
+        let gate = server.bareum
+        let key = Data(repeating: 4, count: 32)
+        gate.install(.init())
+        for lane in [BareumLane.tailnet, .lan] {
+            await gate.replace(code: "", key: key, require: false)
+            XCTAssertFalse(gate.ready)
+            for value in ["",lane.digest(key: key, code: "")] {
+                guard case .unavailable = gate.check(lane: lane, ip: "peer", login: nil, cookie: value) else { return XCTFail() }
+            }
+            await gate.replace(code: fixtureCode, key: key, require: true)
+            for _ in 0..<5 {
+                guard case .rejected = gate.check(lane: lane, ip: "peer", login: "bad", cookie: nil, now: 0) else { return XCTFail() }
+            }
+            guard case .limited = gate.check(lane: lane, ip: "peer", login: fixtureCode, cookie: nil, now: 59) else { return XCTFail() }
+            guard case .allowed = gate.check(lane: lane, ip: "other", login: fixtureCode, cookie: nil, now: 59) else { return XCTFail() }
+            guard case .allowed = gate.check(lane: lane, ip: "peer", login: fixtureCode, cookie: nil, now: 60) else { return XCTFail() }
+        }
+    }
+
+    func testDeviceDiscoveryAndControlDirection() async throws {
+        verifiedProxy.withLock { $0 = true }
+        let ended = OSAllocatedUnfairLock(initialState: [String]())
+        let gate = server.bareum
+        gate.install(.init(viewing: { $0 == "192.0.2.10" }, end: { ip in ended.withLock { $0.append(ip) } }))
+        await gate.replace(code: fixtureCode, key: Data(repeating: 3, count: 32), require: true)
+        let headers = ["X-Forwarded-For: 192.0.2.9, 192.0.2.10"]
+        let reply = try request("GET","/api/device",lane: .tailnet, extraHeaders: headers)
+        let node = try XCTUnwrap(TSAccess.Node(dictionary: ["ID":"peer", "DNSName":"fixture.example", "OS":"macOS", "Online":true]))
+        let url = try XCTUnwrap(node.url)
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: nil, headerFields: nil))
+        let peer = try XCTUnwrap(PeerDiscovery.parseOnlinePeer(data: reply.body, response: response, node: node, url: url, cached: nil, latencyMs: 1))
+        XCTAssertTrue(peer.available && peer.viewing && peer.name == "fixture")
+        let state = try request("GET", "/api/control-state", lane: .tailnet, extraHeaders: headers)
+        let viewing = try XCTUnwrap(state.json["viewing"] as? Bool)
+        XCTAssertNotNil(BareumDirection.error(viewing: viewing, switching: false))
+        XCTAssertEqual(BareumDirection.conflict.status, 409)
+        XCTAssertNil(BareumDirection.error(viewing: viewing, switching: true))
+        _ = try request("POST","/api/control-state", lane: .tailnet, extraHeaders: headers)
+        XCTAssertEqual(ended.withLock { $0 }, ["192.0.2.10"])
+    }
+
+    func testRejectedBeforeHandlerAndClientIdentityChecks() async throws {
+        verifiedProxy.withLock { $0 = true }
+        await prepare(fixtureCode, require: false)
+        XCTAssertEqual(try request("GET","/api/future",lane: .tailnet).status, 403)
+        XCTAssertEqual(try request("GET","/api/sessions/fixture/future",lane: .tailnet).status, 403)
+        XCTAssertEqual(try request("GET","/api/status",lane: .tailnet,extraHeaders: ["Tailscale-Funnel-Request: true"]).status, 403)
+        XCTAssertEqual(try request("GET","/api/status",lane: .local).status, 403)
+        verifiedProxy.withLock { $0 = false }
+        XCTAssertEqual(try request("GET","/api/status",lane: .tailnet).status, 403)
+        XCTAssertEqual(handlerCalls.withLock { $0 }, 0)
+    }
+
+    func testUpstreamAPIInventoryMatchesMatrix() throws {
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/TailRemote")
+        var paths = Set<String>()
+        for name in ["Server", "HostController", "HostControllerRoutes", "ServerDirectAuth"] {
+            let text = try String(contentsOf: source.appendingPathComponent(name + ".swift"), encoding: .utf8)
+            for literal in text.components(separatedBy: "\"") where literal.hasPrefix("/api/") && literal != "/api/" {
+                paths.insert(literal)
+            }
+        }
+        let mapped = Set(routes.compactMap { _, path -> String? in
+            guard path.hasPrefix("/api/"), path != "/api/future", path != BareumStatus.path else { return nil }
+            for prefix in ["/api/sessions/", "/api/displays/"] where path.hasPrefix(prefix) { return prefix }
+            return path.components(separatedBy: "?").first
+        })
+        XCTAssertEqual(paths, mapped)
+    }
 }

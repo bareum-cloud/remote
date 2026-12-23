@@ -91,7 +91,7 @@ enum PeerDiscovery {
                 completion(nil)
                 return
             }
-            completion((viewing && !switchDirection) ? ReverseControlActive() : nil)
+            completion(BareumDirection.error(viewing: viewing, switching: switchDirection)) // Bareum
         }.resume()
     }
 
@@ -209,7 +209,7 @@ enum PeerDiscovery {
     }
 
     @inline(never)
-    private static func parseOnlinePeer(
+    static func parseOnlinePeer( // Bareum
         data: Data, response: URLResponse, node: TSAccess.Node, url: URL,
         cached: CachedPeerWOL?, latencyMs: Int
     ) -> DesktopPeer? {

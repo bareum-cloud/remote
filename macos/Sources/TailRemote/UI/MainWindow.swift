@@ -18,6 +18,7 @@ final class HubViewController: NSViewController {
     let titlebarTabsContainer = ThemedView(style: .fill(.labelColor, alpha: 0.06))
     var tailscaleTabBtn: ShareTabButton!
     var directTabBtn: ShareTabButton!
+    private let accessViews = BareumViews(frame: .zero) // Bareum
     private let originalBanner = BareumOriginalBanner() // Bareum
     let statusPill = ThemedView(pill: true)
     private let statusDot = HubTheme.makeDot(size: 7, color: .systemGreen)
@@ -161,6 +162,7 @@ final class HubViewController: NSViewController {
         let shareSection = HubTheme.makeStack([shareTitleLabel, permissionsBanner.view, shareCard], orientation: .vertical, alignment: .width, spacing: 9)
         bodyStack.addArrangedSubview(originalBanner) // Bareum
         bodyStack.addArrangedSubview(shareSection)
+        bodyStack.addArrangedSubview(accessViews) // Bareum
 
         // Devices section
         devicesSpinner.style = .spinning
@@ -279,6 +281,7 @@ final class HubViewController: NSViewController {
         let lang = AppLanguage.shared
         let status = bareumStatusOverride ?? BareumStatusMonitor.shared.current // Bareum
         let korean = lang.resolvedCode == "ko" // Bareum
+        accessViews.render(model, state: state, status: status, korean: korean) // Bareum
         originalBanner.render(status, korean: korean) // Bareum
         let permissionsReady = state.screenRecording && state.accessibility
 
@@ -290,14 +293,15 @@ final class HubViewController: NSViewController {
         titlebarTabsContainer.isHidden = !permissionsReady
 
         let online = tsActive || dnActive
-        let ready = online && permissionsReady
-        statusLabel.stringValue = status.blockedText(.windowBadge, korean: korean) ?? (!online // Bareum
+        let ready = online && permissionsReady && status.requireCode // Bareum
+        let availability = (!online // Bareum
             ? lang.t("status.offline")
             : (!permissionsReady
                 ? lang.t("status.setupNeeded")
                 : (state.connections > 0
                     ? lang.t("status.connected", ["count": "\(state.connections)"])
                     : lang.t("status.ready")))) // Bareum
+        statusLabel.stringValue = status.badge(availability, korean: korean) // Bareum
         let statusColor: NSColor = ready ? .systemGreen : .systemOrange
         statusLabel.textColor = ready ? .labelColor : .systemOrange
         statusDot.style = .fill(statusColor)
@@ -323,12 +327,12 @@ final class HubViewController: NSViewController {
         }
 
         // Devices section
-        devicesTitleLabel.stringValue = lang.t("devices.title")
+        devicesTitleLabel.stringValue = status.withMode(lang.t("devices.title"), surface: .devices, korean: korean) // Bareum
         let showSpinner = !status.remoteBlocked && state.discovering && state.peers.isEmpty // Bareum
         devicesSpinner.isHidden = !showSpinner
         if showSpinner { devicesSpinner.startAnimation(nil) } else { devicesSpinner.stopAnimation(nil) }
 
-        if let text = status.blockedText(.devices, korean: korean) { // Bareum
+        if status.remoteBlocked, let text = status.blockedText(.devices, korean: korean) { // Bareum
             emptyCard.isHidden = false // Bareum
             peersCard.isHidden = true // Bareum
             clearPeerRowsIfNeeded() // Bareum

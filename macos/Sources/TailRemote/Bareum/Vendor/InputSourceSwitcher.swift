@@ -123,3 +123,14 @@ enum InputSourceSwitcher {
         return true
     }
 }
+
+// 원본의 설정 판정과 심볼 형식을 그대로 쓴다.
+extension InputSourceSwitcher {
+    static var canSwitch: Bool {
+        capsLockSwitches &&
+            symbol("CPSGetKeyFocusProcess", as: KeyFocusFn.self) != nil &&
+            symbol("GetProcessPID", as: ProcessIDFn.self) != nil &&
+            symbol("_CreateFlattenedInputSource", as: FlattenFn.self) != nil &&
+            symbol("CFMessagePortCreatePerProcessRemote", as: RemotePortFn.self) != nil
+    }
+}

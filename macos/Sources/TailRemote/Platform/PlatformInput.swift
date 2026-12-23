@@ -105,6 +105,7 @@ final class PlatformInputSession: NSObject {
     private let sessionID = UUID().uuidString
     private var display: CGDirectDisplayID
     private var bounds: CGRect
+    private var bareumInput = BareumInput() // Bareum
     private var keysDown: [CGKeyCode] = []
     private var buttonsDown: [Int64] = []
     private var pinchLocation: CGPoint?
@@ -154,6 +155,7 @@ final class PlatformInputSession: NSObject {
             event?.flags = []
             if let event { postEvent(event) }
         }
+        bareumInput = BareumInput() // Bareum
         keysDown.removeAll()
         if !buttonsDown.isEmpty, let point = CGEvent(source: nil)?.location ?? lastPointerLocation {
             for buttonNumber in buttonsDown {
@@ -386,6 +388,7 @@ final class PlatformInputSession: NSObject {
     }
 
     private func postKey(code: String, down: Bool, modifiers: Int, isRepeat: Bool) {
+        if bareumInput.handle(code, down: down, repeatKey: isRepeat) { return } // Bareum
         guard let key = Self.keyCodes[code],
               let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down) else { return }
         if down {

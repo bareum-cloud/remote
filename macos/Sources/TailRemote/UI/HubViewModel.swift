@@ -66,6 +66,7 @@ struct HubState: Equatable {
 @MainActor
 final class HubViewModel {
     private let host: HostController
+    var bareumAccess: BareumAccess? { host.bareumAccess } // Bareum
     let updater: AppUpdater
     private let onSyncTailnet: (@escaping @MainActor () -> Void) -> Void
     private let onOpenPeer: (DesktopPeer) -> Void
@@ -75,7 +76,6 @@ final class HubViewModel {
     struct ServiceHooks {
         var launchAtLoginStatus: @MainActor () -> SMAppService.Status = { SMAppService.mainApp.status }
         var setLaunchAtLogin: @MainActor (Bool) async throws -> Void = { enabled in
-            guard !enabled || BareumGateState.allowsPublication else { throw PlatformError("Launch at login is disabled.", status: 403) } // Bareum
             if enabled { try SMAppService.mainApp.register() }
             else { try await SMAppService.mainApp.unregister() }
         }

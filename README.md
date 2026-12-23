@@ -1,3 +1,6 @@
+> **Bareum Remote 1.2.0 · Mac** — [접속과 시험](docs/bareum/접속-검증.md) · [설치와 현장 확인](docs/bareum/설치-확인.md)
+> 두 길에서 같은 접속 코드를 씁니다. LAN은 평문이며 앞단 서버를 거치면 같은 서버의 모든 요청이 한 IP의 실패 횟수에 합산됩니다. 아래는 원본 설명입니다.
+
 <div align="center">
 
 <br />
