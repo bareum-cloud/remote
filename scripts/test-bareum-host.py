@@ -6,10 +6,12 @@ import os
 import plistlib
 import re
 import subprocess
+import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-UPSTREAM = "refs/heads/upstream"
+UPSTREAM = "f35f252"
 SOURCE = "macos/Sources/"
 DOCS = ROOT / "docs/bareum"
 
@@ -93,9 +95,7 @@ def check_virtual_display():
 
 
 def check_private_literals():
-    diff = git("diff", "--unified=0", UPSTREAM, "--", "macos/Sources", "macos/Tests", "web",
-               "scripts", "macos/Packaging", "macos/bareum-package.sh", "macos/bareum-install.sh",
-               "macos/bareum-uninstall.sh", "NOTICE.bareum.md")
+    diff = git("diff", "--unified=0", UPSTREAM, "--")
     account = os.environ.get("USER", "")
     doc_networks = tuple(map(ipaddress.ip_network, ["127.0.0.0/8", "0.0.0.0/32", "192.0.2.0/24",
                                                     "198.51.100.0/24", "203.0.113.0/24"]))
@@ -122,6 +122,66 @@ def check_private_literals():
                 continue
             assert any(ip in network for network in doc_networks), f"예시 밖 IP가 들어갔습니다. {path}"
 
+
+def normalized(value):
+    return unicodedata.normalize("NFC", value).casefold()
+
+
+def git_blob(revision, path):
+    result = subprocess.run(
+        ["git", "show", f"{revision}:{path}"], cwd=ROOT, capture_output=True, check=False,
+    )
+    if result.returncode != 0:
+        raise AssertionError("변경 파일을 Git에서 읽을 수 없습니다.")
+    return result.stdout.decode("utf-8", errors="ignore")
+
+
+def check_internal_names():
+    configured = os.environ.get("BAREUM_INTERNAL_NAMES_FILE")
+    if not configured:
+        print("!!!!!!!! 내부 이름 검사 건너뜀: 외부 목록이 지정되지 않았습니다. !!!!!!!!", file=sys.stderr)
+        return
+    try:
+        list_path = Path(configured).expanduser().resolve(strict=True)
+        if list_path.is_relative_to(ROOT):
+            raise ValueError
+        terms = tuple(normalized(line.strip()) for line in list_path.read_text().splitlines() if line.strip())
+        if not terms:
+            raise ValueError
+    except (OSError, UnicodeError, ValueError):
+        raise AssertionError("내부 이름 목록을 읽을 수 없습니다. 저장소 밖에 있는 파일이 필요합니다.") from None
+
+    def check(value, location):
+        if any(term in normalized(value) for term in terms):
+            raise AssertionError(f"내부 이름이 발견됐습니다. 검사 위치: {location}")
+
+    def paths(*args):
+        return filter(None, git(args[0], "-z", *args[1:]).split("\0"))
+
+    for revision in git("rev-list", f"{UPSTREAM}..HEAD").splitlines():
+        label = revision[:12]
+        check(git("show", "-s", "--format=%B", revision), f"커밋 글 {label}")
+        for path in paths("diff-tree", "--no-commit-id", "--name-only", "--no-renames", "-r", revision):
+            check(path, f"커밋 경로 {label}")
+        for path in paths("diff-tree", "--no-commit-id", "--name-only", "--no-renames",
+                          "--diff-filter=AMT", "-r", revision):
+            check(git_blob(revision, path), f"커밋 파일 {label}")
+
+    for path in paths("diff", "--cached", "--name-only", "--no-renames", UPSTREAM):
+        check(path, "인덱스 경로")
+    for path in paths("diff", "--cached", "--name-only", "--no-renames", "--diff-filter=AMT", UPSTREAM):
+        check(git_blob("", path), "인덱스 파일")
+
+    worktree_paths = set(paths("diff", "--name-only", "--no-renames", UPSTREAM))
+    worktree_paths.update(paths("ls-files", "--others", "--exclude-standard"))
+    for path in worktree_paths:
+        check(path, "작업 경로")
+        candidate = ROOT / path
+        if candidate.is_symlink():
+            check(os.readlink(candidate), "작업 파일")
+        elif candidate.is_file():
+            check(candidate.read_bytes().decode("utf-8", errors="ignore"), "작업 파일")
+    print("check_internal_names OK")
 
 def check_bundle(app):
     contents = app / "Contents"
@@ -170,6 +230,7 @@ def main():
     for check in (check_marks, check_sources, check_virtual_display, check_private_literals):
         check()
         print(check.__name__ + " OK")
+    check_internal_names()
     if args.bundle:
         check_bundle(args.bundle)
         print("check_bundle OK")
