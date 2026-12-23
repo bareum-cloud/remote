@@ -77,6 +77,21 @@ def check_sources():
     assert seen == expected, f"허용 목록 차이가 있습니다. 추가 {seen - expected}, 누락 {collections.Counter(expected) - seen}"
 
 
+def check_virtual_display():
+    native = (ROOT / "macos/Sources/VirtualDisplay/TVVirtualMonitor.m").read_text()
+    identity = (ROOT / "macos/Sources/TailRemote/Bareum/BareumIdentity.swift").read_text()
+    display = (ROOT / "macos/Sources/TailRemote/Platform/PlatformDisplays.swift").read_text()
+    for field, argument, constant in (
+        ("vendorID", "vendorID", "displayVendorID"),
+        ("productID", "productID", "displayProductID"),
+        ("serialNum", "serialNumber", "displaySerialNumber"),
+    ):
+        assignments = re.findall(rf"descriptor\.{field}\s*=\s*([^;]+);", native)
+        assert [value.strip() for value in assignments] == [argument], f"가상 화면 {field}가 고정됐습니다."
+        assert re.search(rf"\b{argument}:\s*{constant}\b", identity), f"가상 화면 {field} 인자가 빠졌습니다."
+    assert "BareumIdentity.makeVirtualMonitor()" in display
+
+
 def check_private_literals():
     diff = git("diff", "--unified=0", UPSTREAM, "--", "macos/Sources", "macos/Tests", "web",
                "scripts", "macos/Packaging", "macos/bareum-package.sh", "macos/bareum-install.sh",
@@ -136,7 +151,7 @@ def check_bundle(app):
     assert (resources / "NOTICE.bareum.md").is_file()
     for path in contents.rglob("*"):
         if path.is_file():
-            assert b"tailremote.com" not in path.read_bytes().lower() or path.name == "NOTICE.bareum.md", path.name
+            assert b"tailremote.com" not in path.read_bytes().lower(), path.name
 
     exec_path = contents / "MacOS" / info["CFBundleExecutable"]
     for args, status in [(("--help",), 0), (("help",), 0), (("-h",), 0),
@@ -152,7 +167,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bundle", type=Path)
     args = parser.parse_args()
-    for check in (check_marks, check_sources, check_private_literals):
+    for check in (check_marks, check_sources, check_virtual_display, check_private_literals):
         check()
         print(check.__name__ + " OK")
     if args.bundle:
