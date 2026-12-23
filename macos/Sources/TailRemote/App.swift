@@ -89,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == AEKeyword(keyAELaunchedAsLogInItem)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = Self.makeStatusBarIcon()
-        statusItem.button?.toolTip = BareumIdentity.productName // Bareum
+        BareumOriginalBanner.configureStatusItem(statusItem) // Bareum
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -193,10 +193,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.mainWindow?.model.refreshLocal()
                 }
                 self.updater.startAutomaticChecks()
-                if BareumGateState.allowsPublication { // Bareum
-                    self.startTailnetObservers() // Bareum
-                    await self.connectTailnet() // Bareum
-                } // Bareum
+                self.startTailnetObservers()
+                await self.connectTailnet()
             } catch {
                 self.startupError = error.localizedDescription
             }
@@ -216,6 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastNetworkPathStatus: NWPath.Status?
 
     private func startTailnetObservers() {
+        guard BareumGateState.allowsPublication else { return } // Bareum
         if wakeObserver == nil {
             wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification,
@@ -265,6 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func connectTailnet() async {
+        guard BareumGateState.allowsPublication else { return } // Bareum
         await syncTailnetStatus(logErrors: true)
         mainWindow?.model.refreshPeers(skipSync: true)
     }

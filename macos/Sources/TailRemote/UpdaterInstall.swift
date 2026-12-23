@@ -5,7 +5,7 @@ extension AppUpdater {
 
     // MARK: - Networking & Verification
 
-    func fetchManifest( // Bareum
+    func fetchManifest(
         at manifestURL: URL, // Bareum
         completion: @escaping @MainActor (Result<UpdateManifest, Error>) -> Void
     ) -> URLSessionDataTask {

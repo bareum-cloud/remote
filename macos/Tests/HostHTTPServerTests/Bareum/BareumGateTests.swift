@@ -1,8 +1,10 @@
 import Foundation
+import os
 import XCTest
 @testable import TailRemote
 
 final class BareumGateTests: XCTestCase {
+    private let verifiedProxy = OSAllocatedUnfairLock(initialState: false)
     private let proxyHost = "host.example:7453"
     private let fixtureCode = "A3K9M7"
     private var root: URL!
@@ -16,13 +18,16 @@ final class BareumGateTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         try Data("<title>Fixture</title>".utf8).write(to: root.appendingPathComponent("index.html"))
         try Data("/* fixture */".utf8).write(to: root.appendingPathComponent("style.css"))
+        let translations = root.appendingPathComponent("i18n")
+        try FileManager.default.createDirectory(at: translations, withIntermediateDirectories: false)
+        try Data(#"{"label":"한국어"}"#.utf8).write(to: translations.appendingPathComponent("ko.json"))
         let file = root.appendingPathComponent("style.css")
         let instance = HostHTTPServer(
             webRoot: root, port: 0,
             handler: { _ in try .json(["fixture": true]) },
             createUpload: { _, _, _, _, _, _ in throw SocketFailure("fixture upload") },
             downloadLookup: { _ in (file, "sample.css") },
-            tailscaleProxyVerifier: { _, _, _ in true }
+            tailscaleProxyVerifier: { [verifiedProxy] _, _, _ in verifiedProxy.withLock { $0 } }
         )
         server = instance
         runTask = Task { try await instance.run() }
@@ -44,16 +49,28 @@ final class BareumGateTests: XCTestCase {
 
     private enum Lane { case local, tailnet, lan }
 
-    private func request(_ method: String, _ path: String, lane: Lane, authenticated: Bool = true) throws -> WireResponse {
+    private func request(
+        _ method: String, _ path: String, lane: Lane, authenticated: Bool = true,
+        authority: String? = nil, extraHeaders: [String] = []
+    ) throws -> WireResponse {
         let port = lane == .lan ? lanPort : localPort
-        let host = lane == .tailnet ? proxyHost : "127.0.0.1:\(port)"
+        let host = authority ?? (lane == .tailnet ? proxyHost : "127.0.0.1:\(port)")
         let origin = (lane == .tailnet ? "https://" : "http://") + host
-        let client = try TCPClient(port: port)
-        var headers = ["Host: \(host)", "Origin: \(origin)", "Connection: close", "Content-Length: 0"]
-        if lane == .tailnet { headers.append("X-Forwarded-For: 192.0.2.10") }
-        if lane == .lan { headers.append("Cookie: tr_direct=\(fixtureCode)") }
+        var headers = ["Host: \(host)", "Origin: \(origin)", "Content-Length: 0"]
+        if !extraHeaders.contains(where: { $0.lowercased().hasPrefix("connection:") }) {
+            headers.append("Connection: close")
+        }
+        if lane == .tailnet && !extraHeaders.contains(where: { $0.lowercased().hasPrefix("x-forwarded-for:") }) {
+            headers.append("X-Forwarded-For: 192.0.2.10")
+        }
+        if lane == .lan && !extraHeaders.contains(where: { $0.lowercased().hasPrefix("cookie:") }) {
+            headers.append("Cookie: \(BareumIdentity.lanCookieName)=\(fixtureCode)")
+        }
         if authenticated { headers.append("\(LocalKeyStore.headerName): \(server.localKey)") }
-        try client.write((["\(method) \(path) HTTP/1.1"] + headers).joined(separator: "\r\n") + "\r\n\r\n")
+        headers.append(contentsOf: extraHeaders)
+        let wire = (["\(method) \(path) HTTP/1.1"] + headers).joined(separator: "\r\n") + "\r\n\r\n"
+        let client = try TCPClient(port: port)
+        try client.write(wire)
         return try client.response(head: method == "HEAD")
     }
 
@@ -84,6 +101,7 @@ final class BareumGateTests: XCTestCase {
     }
 
     func testTailnetDeniesAllRoutes() async throws {
+        verifiedProxy.withLock { $0 = true }
         try assertDenied(.tailnet)
         await server.markRemoteUnavailable()
         XCTAssertEqual(try request("GET", "/", lane: .tailnet).status, 403)
@@ -100,4 +118,96 @@ final class BareumGateTests: XCTestCase {
         XCTAssertEqual(try request("GET", "/", lane: .local).status, 200)
         XCTAssertEqual(try request("GET", "/style.css", lane: .local).body, Data("/* fixture */".utf8))
     }
+
+    func testRemoteDeniesHTTPMethodsAndWebSocketUpgrade() throws {
+        verifiedProxy.withLock { $0 = true }
+        // IANA에 등록된 HTTP 메서드와 등록되지 않은 시험용 메서드다.
+        let methods = [
+            "ACL", "BASELINE-CONTROL", "BIND", "CHECKIN", "CHECKOUT", "CONNECT", "COPY", "DELETE",
+            "GET", "HEAD", "LABEL", "LINK", "LOCK", "MERGE", "MKACTIVITY", "MKCALENDAR", "MKCOL",
+            "MKREDIRECTREF", "MKWORKSPACE", "MOVE", "OPTIONS", "ORDERPATCH", "PATCH", "POST", "PRI",
+            "PROPFIND", "PROPPATCH", "PUT", "QUERY", "REBIND", "REPORT", "SEARCH", "TRACE", "UNBIND",
+            "UNCHECKOUT", "UNLINK", "UNLOCK", "UPDATE", "UPDATEREDIRECTREF", "VERSION-CONTROL", "FIXTURE"
+        ]
+        let upgradeHeaders = ["Connection: Upgrade", "Upgrade: websocket",
+                              "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=="]
+        for lane in [Lane.lan, .tailnet] {
+            for method in methods {
+                let response = try request(method, "/api/status", lane: lane)
+                XCTAssertEqual(response.status, 403, "\(lane) \(method)")
+                XCTAssertEqual(response.json["error"] as? String, method == "HEAD" ? nil : "Remote access is disabled.")
+            }
+            let response = try request("GET", "/api/status", lane: lane, extraHeaders: upgradeHeaders)
+            XCTAssertEqual(response.status, 403)
+            XCTAssertEqual(response.json["error"] as? String, "Remote access is disabled.")
+        }
+    }
+
+    func testForwardingHeadersAndLocalhostDoNotGrantLocalAccess() throws {
+        for header in ["X-Forwarded-For: 127.0.0.1", "Forwarded: for=127.0.0.1",
+                       "X-Forwarded-Host: localhost", "X-Forwarded-Proto: http"] {
+            let response = try request("GET", "/api/status", lane: .local, extraHeaders: [header])
+            XCTAssertEqual(response.status, 403, header)
+        }
+        XCTAssertEqual(try request("GET", "/api/status", lane: .local, authority: "localhost:\(localPort)").status, 403)
+        XCTAssertEqual(try request("GET", "/api/status", lane: .local, authority: "[::1]:\(localPort)",
+                                   extraHeaders: ["X-Forwarded-For: 2001:db8::10"]).status, 403)
+    }
+
+    func testVerifiedProxyWithLoopbackAuthorityIsNotLocal() throws {
+        verifiedProxy.withLock { $0 = true }
+        let response = try request("GET", "/api/status", lane: .local)
+        XCTAssertEqual(response.status, 403)
+        XCTAssertEqual(response.json["error"] as? String, "Remote access is disabled.")
+    }
+
+    func testIPv6ClientCannotUseDirectListener() async throws {
+        let listener = TailHTTPServer(host: "::1", port: 0)
+        let instance = try XCTUnwrap(server)
+        let task = Task { try await listener.run { await instance.httpResponseDirect(to: $0) } }
+        do {
+            try await listener.waitUntilListening()
+            let boundPort = await listener.listeningPort
+            let port = try XCTUnwrap(boundPort)
+            var request = URLRequest(url: URL(string: "http://[::1]:\(port)/api/status")!)
+            request.setValue("\(BareumIdentity.lanCookieName)=\(fixtureCode)", forHTTPHeaderField: "Cookie")
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.connectionProxyDictionary = [:]
+            let session = URLSession(configuration: configuration)
+            defer { session.invalidateAndCancel() }
+            let (data, response) = try await session.data(for: request)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 403)
+            XCTAssertEqual((try JSONSerialization.jsonObject(with: data) as? [String: String])?["error"],
+                           "Remote access is disabled.")
+        } catch {
+            await listener.stop()
+            task.cancel()
+            throw error
+        }
+        await listener.stop()
+        try await task.value
+    }
+
+    func testLocalTranslationsAreServedOnlyFromLanguageFiles() throws {
+        let response = try request("GET", "/i18n/ko.json", lane: .local)
+        XCTAssertEqual(response.status, 200)
+        XCTAssertEqual(response.headers["content-type"], "application/json; charset=utf-8")
+        XCTAssertEqual(response.json["label"] as? String, "한국어")
+        XCTAssertEqual(try request("GET", "/i18n/ko.json", lane: .local, authenticated: false).status, 403)
+        for path in ["/i18n/unknown.json", "/i18n/ko1.json", "/i18n/nested/ko.json"] {
+            XCTAssertEqual(try request("GET", path, lane: .local).status, 404)
+        }
+    }
+
+    func testNewCookieIsIssuedReadAndClearedInAuthenticationFixture() async throws {
+        await server.allowRemoteForCookieFixture()
+        let issued = try request("GET", "/t/\(fixtureCode)", lane: .lan)
+        let cookie = try XCTUnwrap(issued.headers["set-cookie"])
+        XCTAssertTrue(cookie.hasPrefix("bareum-remote-lan="))
+        XCTAssertEqual(try request("GET", "/api/status", lane: .lan).status, 200)
+        let stale = try request("GET", "/api/status", lane: .lan, extraHeaders: ["Cookie: bareum-remote-lan=stale"])
+        XCTAssertEqual(stale.status, 401)
+        XCTAssertTrue(stale.headers["set-cookie"]?.hasPrefix("bareum-remote-lan=;") == true)
+    }
+
 }

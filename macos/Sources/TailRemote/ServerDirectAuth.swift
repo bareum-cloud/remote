@@ -1,7 +1,7 @@
 import Foundation
 
 extension HostHTTPServer {
-    private static let directCookieName = "tr_direct"
+    private var directCookieName: String { bareum.lanCookieName } // Bareum
     private static let authWindowSeconds: TimeInterval = 60
     private static let authMaxFailures = 5
     private static let authMaxTrackedPeers = 256
@@ -234,7 +234,7 @@ extension HostHTTPServer {
         for part in cookieHeader.split(separator: ";") {
             let trimmed = part.trimmingCharacters(in: .whitespaces)
             guard let eq = trimmed.firstIndex(of: "=") else { continue }
-            if trimmed[..<eq] == Self.directCookieName {
+            if trimmed[..<eq] == directCookieName { // Bareum
                 return String(trimmed[trimmed.index(after: eq)...])
             }
         }
@@ -242,10 +242,10 @@ extension HostHTTPServer {
     }
 
     private func makeDirectCookie(token: String) -> String {
-        "\(Self.directCookieName)=\(token); HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000"
+        "\(directCookieName)=\(token); HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000" // Bareum
     }
 
     private func makeClearDirectCookie() -> String {
-        "\(Self.directCookieName)=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
+        "\(directCookieName)=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0" // Bareum
     }
 }

@@ -327,7 +327,7 @@ actor HostHTTPServer {
         guard local || isVerifiedRemote else {
             return .error("Unknown host.", status: 403)
         }
-        if let blocked = bareumGate(local: local) { return blocked } // Bareum
+        if let response = await bareumLocalResponse(to: request, local: local, port: boundPort, proxyVerifier: tailscaleProxyVerifier, webRoot: webRoot) { return response } // Bareum
         if !local && !remoteAvailable {
             if request.path.hasPrefix("/api/") && request.method != "GET",
                !originMatches(headers["origin"], expected: origin) {

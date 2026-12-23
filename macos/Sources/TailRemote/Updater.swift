@@ -32,11 +32,11 @@ final class AppUpdater {
 
     init(
         manifestURL: URL? = BareumIdentity.updateManifestURL, // Bareum
-        makeSessionConfiguration: @escaping () -> URLSessionConfiguration = { .ephemeral }, // Bareum
+        makeSessionConfiguration: @escaping () -> URLSessionConfiguration = { .ephemeral },
         executableURLProvider: @escaping @Sendable () -> URL? = { InstalledAppBundle.currentProcessExecutableURL() }
     ) {
         self.manifestURL = manifestURL // Bareum
-        self.makeSessionConfiguration = makeSessionConfiguration // Bareum
+        self.makeSessionConfiguration = makeSessionConfiguration
         self.executableURLProvider = executableURLProvider
         self.cachedInitialVersion = InstalledAppBundle.resolve(executableURL: executableURLProvider())?.version
     }

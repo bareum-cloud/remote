@@ -156,6 +156,7 @@ final class HubViewController: NSViewController {
         shareCardContent.pinEdges(to: shareCard, inset: 16)
 
         let shareSection = HubTheme.makeStack([shareTitleLabel, permissionsBanner.view, shareCard], orientation: .vertical, alignment: .width, spacing: 9)
+        bodyStack.addArrangedSubview(BareumOriginalBanner()) // Bareum
         bodyStack.addArrangedSubview(shareSection)
 
         // Devices section
