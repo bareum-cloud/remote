@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+import argparse
+import collections
+import ipaddress
+import os
+import plistlib
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+UPSTREAM = "refs/heads/upstream"
+SOURCE = "macos/Sources/"
+DOCS = ROOT / "docs/bareum"
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
+
+
+def original_changes():
+    rows = []
+    for row in git("diff", "--numstat", "--diff-filter=M", UPSTREAM, "--", "macos").splitlines():
+        added, removed, path = row.split("\t")
+        if path.startswith((SOURCE, "macos/Tests/")):
+            rows.append(f"{path}\t{added}\t{removed}")
+    return "\n".join(rows) + "\n"
+
+
+def check_marks():
+    expected = "\n".join("\t".join(row.split("\t")[:3]) for row in
+                         (DOCS / "원본-고친-줄.tsv").read_text().splitlines()[1:]) + "\n"
+    assert original_changes() == expected, "원본 줄 수 표가 실제 변경과 다릅니다."
+    diff = git("diff", "--no-ext-diff", "--unified=0", "--diff-filter=M", UPSTREAM,
+               "--", "macos/Sources", "macos/Tests")
+    path = ""
+    for line in diff.splitlines():
+        if line.startswith("+++ b/"):
+            path = line[6:]
+        elif line.startswith("+"):
+            assert line.endswith("// Bareum"), f"변경 표시가 없습니다. {path}"
+
+
+def source_inventory():
+    patterns = {
+        "shared": re.compile(
+            r'com\.reddawn\.tailremote[\w.-]*|/var/run/tailremote(?:/input\.sock)?|'
+            r'(?<!\d)(?:7443|7444|17581)(?!\d)|TAILREMOTE_SETTINGS_PATH|'
+            r'TailRemote/settings\.json|(?<!BareumRemoteHost)TailRemoteClipboard|'
+            r'_tailremote\._tcp\.|\btr_direct\b|/Applications/TailRemote\.app|"tailremote"'
+        ),
+        "url": re.compile(r'https?://([a-zA-Z0-9.-]+)(?=[:/"\s]|$)'),
+    }
+    seen = collections.Counter()
+    for scope in ("macos/Sources", "web"):
+        for path in sorted((ROOT / scope).rglob("*")):
+            if not path.is_file() or path.suffix not in {".swift", ".m", ".h", ".js", ".html", ".json", ".svg", ".webmanifest"}:
+                continue
+            rel = path.relative_to(ROOT).as_posix()
+            text = path.read_text()
+            assert "useUpstreamBehavior" not in text, f"시험 전용 호출이 남았습니다. {rel}"
+            if rel.startswith(SOURCE):
+                assert not re.search(r'\btailremote\s+(?:start|stop|status|url|update|display|direct|wake|--help)\b',
+                                     text), f"원본 명령 안내가 남았습니다. {rel}"
+            for group, pattern in patterns.items():
+                for value in pattern.findall(text):
+                    seen[(group, rel, value)] += 1
+    return seen
+
+
+def check_sources():
+    seen = source_inventory()
+    expected = collections.Counter()
+    for row in (DOCS / "원본-이름-허용.tsv").read_text().splitlines()[1:]:
+        group, path, value, count, _reason = row.split("\t")
+        expected[(group, path, value)] = int(count)
+    assert seen == expected, f"허용 목록 차이가 있습니다. 추가 {seen - expected}, 누락 {collections.Counter(expected) - seen}"
+
+
+def check_private_literals():
+    diff = git("diff", "--unified=0", UPSTREAM, "--", "macos/Sources", "macos/Tests", "web",
+               "scripts", "macos/Packaging", "macos/bareum-package.sh", "macos/bareum-install.sh",
+               "macos/bareum-uninstall.sh", "NOTICE.bareum.md")
+    account = os.environ.get("USER", "")
+    doc_networks = tuple(map(ipaddress.ip_network, ["127.0.0.0/8", "0.0.0.0/32", "192.0.2.0/24",
+                                                    "198.51.100.0/24", "203.0.113.0/24"]))
+    for block in re.split(r"(?m)^diff --git ", diff)[1:]:
+        path = block.splitlines()[0].split(" b/", 1)[-1]
+        removed = "\n".join(line[1:] for line in block.splitlines()
+                            if line.startswith("-") and not line.startswith("---"))
+        added = "\n".join(line[1:] for line in block.splitlines()
+                          if line.startswith("+") and not line.startswith("+++"))
+        assert not re.search(r"/Users/[A-Za-z0-9._-]+/", added), f"개인 홈 경로가 들어갔습니다. {path}"
+        if len(account) >= 5:
+            assert not re.search(rf"\b{re.escape(account)}\b", added, re.IGNORECASE), f"개인 계정 이름이 들어갔습니다. {path}"
+        assert not (set(re.findall(r"[\w.-]+\.ts\.net\b", added, re.I)) -
+                    set(re.findall(r"[\w.-]+\.ts\.net\b", removed, re.I))), f"테일넷 호스트가 들어갔습니다. {path}"
+        for address in set(re.findall(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])", added)):
+            if address in removed:
+                continue
+            try:
+                ip = ipaddress.ip_address(address)
+            except ValueError:
+                continue
+            prefix = address + "/"
+            if path == "scripts/test-bareum-host.py" and prefix in added:
+                continue
+            assert any(ip in network for network in doc_networks), f"예시 밖 IP가 들어갔습니다. {path}"
+
+
+def check_bundle(app):
+    contents = app / "Contents"
+    with (contents / "Info.plist").open("rb") as stream:
+        info = plistlib.load(stream)
+    assert [info[k] for k in ("CFBundleIdentifier", "CFBundleExecutable",
+                              "CFBundleDisplayName", "CFBundleShortVersionString",
+                              "UPDATE_BASE_URL")] == ["cloud.bareum.remote-host", "BareumRemoteHost",
+                                                      "Bareum Remote", "1.2.0", ""]
+    daemons = list((contents / "Library/LaunchDaemons").glob("*.plist"))
+    assert [path.name for path in daemons] == ["cloud.bareum.remote-host.daemon.plist"]
+    with daemons[0].open("rb") as stream:
+        daemon = plistlib.load(stream)
+    assert daemon["Label"] == daemons[0].stem
+    assert daemon["BundleProgram"] == "Contents/MacOS/BareumRemoteHost"
+    assert daemon["ProgramArguments"] == [daemon["BundleProgram"], "--daemon"]
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+
+    resources = contents / "Resources"
+    web = resources / "Web"
+    js = "\n".join(path.read_text() for path in web.glob("*.js"))
+    assert js.count('"/i18n"') + js.count("'/i18n'") == 1
+    assert (web / "i18n/ko.json").is_file()
+    html = (web / "index.html").read_text()
+    assert "apple-itunes-app" not in html and "<title>Bareum Remote</title>" in html
+    assert (resources / "TailRemote.icns").read_bytes() != (ROOT / "macos/Packaging/TailRemote.icns").read_bytes()
+    assert (resources / "NOTICE.bareum.md").is_file()
+    for path in contents.rglob("*"):
+        if path.is_file():
+            assert b"tailremote.com" not in path.read_bytes().lower() or path.name == "NOTICE.bareum.md", path.name
+
+    exec_path = contents / "MacOS" / info["CFBundleExecutable"]
+    for args, status in [(("--help",), 0), (("help",), 0), (("-h",), 0),
+                         (("display",), 1), (("direct",), 1)]:
+        result = subprocess.run([exec_path, *args], capture_output=True, text=True)
+        assert result.returncode == status, f"명령 종료값이 다릅니다. {args}"
+        output = result.stdout + result.stderr
+        assert "bareum-remote" in output, f"사용 안내에 새 명령이 없습니다. {args}"
+        assert not re.search(r"tailremote", output, re.IGNORECASE), f"도움말에 원본 명령이 있습니다. {args}"
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bundle", type=Path)
+    args = parser.parse_args()
+    for check in (check_marks, check_sources, check_private_literals):
+        check()
+        print(check.__name__ + " OK")
+    if args.bundle:
+        check_bundle(args.bundle)
+        print("check_bundle OK")
+
+
+if __name__ == "__main__":
+    main()

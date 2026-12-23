@@ -1,0 +1,36 @@
+분류	파일	값	건수	까닭
+shared	macos/Sources/TailRemote/App.swift	com.reddawn.tailremote.path-monitor	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
+shared	macos/Sources/TailRemote/Bareum/BareumIdentity.swift	17581	1	번역의 원본 포트를 제품 포트로 치환
+shared	macos/Sources/TailRemote/Bareum/BareumIdentity.swift	7443	1	번역의 원본 포트를 제품 포트로 치환
+shared	macos/Sources/TailRemote/Media/TailRTCBackend.swift	com.reddawn.tailremote	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
+shared	macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	com.reddawn.tailremote.daemon	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
+shared	macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	com.reddawn.tailremote.daemon.accept	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
+shared	macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	com.reddawn.tailremote.daemon.client	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
+shared	macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	com.reddawn.tailremote.daemon.console-monitor	2	진단용 큐, 로그 또는 시스템 변경 알림의 이름
+shared	macos/Sources/TailRemote/ServerDirectAuth.swift	tr_direct	1	관문 뒤 원본 호환 시험의 쿠키이며 출시 서버는 발급하지 않음
+shared	macos/Sources/TailRemote/TailHTTP.swift	com.reddawn.tailremote.http.fileio	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
+shared	macos/Sources/TailRemote/UI/AppLanguageStrings.swift	17581	18	번역의 원본 포트를 제품 포트로 치환
+shared	macos/Sources/TailRemote/UI/AppLanguageStrings.swift	7443	18	번역의 원본 포트를 제품 포트로 치환
+url	macos/Sources/RTCAudioDeviceSupport/include/RTCAudioDevice.h	github.com	1	소스 주석의 공개 출처
+url	macos/Sources/TailRemote/PeerDiscovery.swift	github.com	1	소스 주석의 공개 출처
+url	macos/Sources/TailRemote/TSAccess.swift	127.0.0.1	1	이 컴퓨터의 루프백
+url	macos/Sources/TailRemote/TSAccess.swift	localhost	1	이 컴퓨터의 루프백
+url	macos/Sources/TailRemote/TSAccess.swift	login.tailscale.com	1	Tailscale 관리 화면 안내
+url	macos/Sources/TailRemote/TailHTTP.swift	localhost	1	이 컴퓨터의 루프백
+url	macos/Sources/TailRemote/UI/HubShareCards.swift	login.tailscale.com	1	Tailscale 관리 화면 안내
+url	macos/Sources/TailRemote/UI/UITestHarness.swift	fuzz.example	1	시험용 예약 호스트
+url	macos/Sources/TailRemote/UI/UITestHarness.swift	smoke-mac.example	1	시험용 예약 호스트
+url	web/display-switcher.js	www.w3.org	1	SVG 이름 공간
+url	web/i18n.js	dl.tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n.js	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/de.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/es.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/fr.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/ja.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/ko.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/pt.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/zh-Hans.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/zh-Hant.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/icon.svg	www.w3.org	1	SVG 이름 공간
+url	web/overlay.js	tailremote.com	2	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/panels.js	www.w3.org	1	SVG 이름 공간
