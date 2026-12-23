@@ -4,6 +4,7 @@ import plistlib
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import zlib
 from pathlib import Path
@@ -80,6 +81,20 @@ def prepare_web(web, help_url):
         raise ValueError("Expected one translation URL and one App Store banner")
 
 
+def check_signature(app):
+    """강화 런타임이 없거나 권한이 붙은 앱을 거절하고, 인증서 없이 서명했는지를 돌려준다."""
+    shown = subprocess.run(["codesign", "-d", "--verbose=2", str(app)], capture_output=True, text=True, check=True).stderr
+    flags = re.search(r"^CodeDirectory .*\bflags=0x[0-9a-f]+\(([^)]*)\)", shown, re.MULTILINE)
+    names = set(flags[1].split(",")) if flags else set()
+    if "runtime" not in names:
+        raise ValueError(f"Hardened runtime is missing: {app}")
+    entitlements = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(app)],
+                                  capture_output=True, check=True).stdout
+    if entitlements.strip() and plistlib.loads(entitlements):
+        raise ValueError(f"Unexpected entitlements: {app}")
+    return "adhoc" in names
+
+
 def main(app):
     help_url = os.environ.get("BAREUM_HELP_URL", "")
     if help_url:
@@ -113,4 +128,11 @@ def main(app):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    if sys.argv[1] == "--check-signature":
+        try:
+            if check_signature(Path(sys.argv[2])):
+                print("Ad-hoc signature: Remote Unlock stays off in this build. Set BAREUM_SIGN_IDENTITY for a release.")
+        except ValueError as error:
+            sys.exit(str(error))
+    else:
+        main(Path(sys.argv[1]))

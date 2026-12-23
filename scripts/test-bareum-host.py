@@ -10,8 +10,10 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
+from importlib import import_module
 from pathlib import Path
 
+PACKAGE = import_module("bareum-package")
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = "f35f252"
 SOURCE = "macos/Sources/"
@@ -201,6 +203,7 @@ def check_bundle(app):
     assert daemon["BundleProgram"] == "Contents/MacOS/BareumRemoteHost"
     assert daemon["ProgramArguments"] == [daemon["BundleProgram"], "--daemon"]
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+    PACKAGE.check_signature(app)
 
     resources = contents / "Resources"
     web = resources / "Web"

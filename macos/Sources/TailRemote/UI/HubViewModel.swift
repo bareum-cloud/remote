@@ -619,7 +619,7 @@ final class HubViewModel {
             serviceHooks.presentError(
                 setting.alertTag,
                 AppLanguage.t(setting.alertTitleKey),
-                AppLanguage.t(needsApproval ? "alert.loginItemRequiresApproval" : setting.alertSummaryKey),
+                (error as? BareumCodeSignature.Problem)?.message(korean: AppLanguage.shared.resolvedCode == "ko") ?? AppLanguage.t(needsApproval ? "alert.loginItemRequiresApproval" : setting.alertSummaryKey), // Bareum
                 setting.aiContext,
                 rawError,
                 diagStatus

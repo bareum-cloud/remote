@@ -47,6 +47,7 @@ def owns_link(link, target):
 
 def install(source, app, link, application_dirs=None):
     require_host(source)
+    PACKAGE.check_signature(source)
     if application_dirs is None:
         application_dirs = (Path("/Applications"), Path.home() / "Applications")
     for directory in application_dirs:

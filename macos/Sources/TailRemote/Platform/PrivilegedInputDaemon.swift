@@ -18,7 +18,7 @@ enum PrivilegedDaemonService {
 
     static func setEnabled(_ enabled: Bool) throws {
         if enabled {
-            try service.register()
+            try BareumCodeSignature.registering { try service.register() } // Bareum
         } else {
             try service.unregister()
         }
@@ -434,6 +434,7 @@ enum PrivilegedInputDaemon {
     }
 
     private static let trustedPeerRequirement: SecRequirement? = {
+        guard BareumCodeSignature.daemonAcceptsPeers() else { return nil } // Bareum
         var selfCode: SecCode?
         guard SecCodeCopySelf([], &selfCode) == errSecSuccess, let selfCode else { return nil }
         var staticCode: SecStaticCode?
@@ -482,7 +483,7 @@ enum PrivilegedInputDaemon {
         let attrs = [kSecGuestAttributeAudit: tokenData] as CFDictionary
         guard SecCodeCopyGuestWithAttributes(nil, attrs, [], &peerCode) == errSecSuccess,
               let peerCode else { return nil }
-        guard SecCodeCheckValidity(peerCode, [], requirement) == errSecSuccess else { return nil }
+        guard SecCodeCheckValidity(peerCode, [], requirement) == errSecSuccess, BareumCodeSignature.problem(of: peerCode) == nil else { return nil } // Bareum
         return peerUID
     }
 

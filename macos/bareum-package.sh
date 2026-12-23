@@ -46,6 +46,7 @@ ln -s "$repo_dir/scripts" "$stage/scripts"
 app="$stage/Bareum Remote.app"
 ditto "$stage/macos/.build/TailRemote.app" "$app"
 python3 "$repo_dir/scripts/bareum-package.py" "$app"
-codesign --force --sign "${BAREUM_SIGN_IDENTITY:--}" --timestamp=none "$app"
+codesign --force --sign "${BAREUM_SIGN_IDENTITY:--}" --options runtime --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
+python3 "$repo_dir/scripts/bareum-package.py" --check-signature "$app" >&2
 printf '%s\n' "$app"
