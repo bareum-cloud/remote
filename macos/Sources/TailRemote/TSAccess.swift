@@ -449,7 +449,7 @@ struct TSAccess: Sendable {
         case needsConfigure
     }
 
-    private static func isOwnServeWebEntry(_ value: Any, localPort: UInt16) -> Bool {
+    static func isOwnServeWebEntry(_ value: Any, localPort: UInt16) -> Bool { // Bareum
         guard let webEntry = value as? [String: Any],
               let handlers = webEntry["Handlers"] as? [String: Any],
               handlers.count == 1,

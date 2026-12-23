@@ -45,6 +45,12 @@ def owns_link(link, target):
     return link.is_symlink() and link.resolve(strict=False) == target
 
 
+def withdraw_route(app):
+    # 창의 「테일넷 접속 허용」을 끌 때와 같은 함수가 우리 게시만 지우고 다시 읽어 확인한다.
+    if subprocess.run([str(app / EXECUTABLE), "unpublish"]).returncode != 0:
+        raise ValueError("The Serve route was not confirmed as removed. The app was left in place.")
+
+
 def install(source, app, link, application_dirs=None):
     require_host(source)
     PACKAGE.check_signature(source)
@@ -87,6 +93,7 @@ def uninstall(app, link, trash):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if check.returncode == 0:
         raise ValueError("Turn off Remote Unlock in Bareum Remote before uninstalling.")
+    withdraw_route(app)
     trash.mkdir(parents=True, exist_ok=True)
     recovery = Path(tempfile.mkdtemp(prefix="Bareum-Remote-", dir=trash))
     moved = recovery / APP_NAME

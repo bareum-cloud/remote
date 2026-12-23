@@ -13,6 +13,7 @@ struct TailRemoteCLI { // Bareum
     var stopHost: () -> Bool = terminateHosts // Bareum
     var loadDirect: () -> DirectNetworkConfig = { SettingsStore.loadDirectNetwork() } // Bareum
     var saveDirect: (DirectNetworkConfig) throws -> Void = { try SettingsStore.saveDirectNetwork($0) } // Bareum
+    var unpublish: () -> BareumServeRoute.Removal = { BareumServeRoute.remove() } // Bareum
     var emit: (String, UnsafeMutablePointer<FILE>) -> Void = { fputs($0 + "\n", $1) } // Bareum
 
     static func shouldHandle(_ args: [String]) -> Bool {
@@ -56,6 +57,7 @@ struct TailRemoteCLI { // Bareum
         case .update: return runUpdate() // Bareum
         case .display: return runDisplay(args: rest) // Bareum
         case .direct: return runDirect(args: rest) // Bareum
+        case .unpublish: return BareumServeRoute.command(running: isRunning(), remove: unpublish, emit: out) // Bareum
         case .wake: return runWake(args: rest) // Bareum
         } // Bareum
     } // Bareum

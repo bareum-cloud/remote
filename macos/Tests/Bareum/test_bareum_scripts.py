@@ -57,6 +57,27 @@ class BareumScripts(unittest.TestCase):
             installer.install(self.make_app("good", "--options", "runtime"), target, self.root / "command", ())
         self.assertTrue(target.is_dir())
 
+    def test_uninstall_withdraws_the_route_first(self):
+        real = subprocess.run
+
+        def run(arguments, **options):
+            # 데몬 조회만 「등록 안 됨」으로 바꾼다. 나머지는 실제로 실행한다.
+            if arguments[0] == "launchctl":
+                return subprocess.CompletedProcess(arguments, 113)
+            return real(arguments, **options)
+
+        for name, result in (("fails", 1), ("works", 0)):
+            app = self.make_app(name, "--options", "runtime", result=result)
+            self.log.unlink(missing_ok=True)
+            with patch.object(installer.subprocess, "run", run), contextlib.redirect_stdout(io.StringIO()):
+                if result:
+                    with self.assertRaisesRegex(ValueError, "Serve route"):
+                        installer.uninstall(app, self.root / "command", self.root / "trash")
+                else:
+                    installer.uninstall(app, self.root / "command", self.root / "trash")
+            self.assertEqual(self.log.read_text(), "unpublish\n")
+            self.assertEqual(app.exists(), bool(result))
+
 
 if __name__ == "__main__":
     unittest.main()

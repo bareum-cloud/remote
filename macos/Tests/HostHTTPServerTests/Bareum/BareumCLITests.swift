@@ -8,7 +8,7 @@ final class BareumCLITests: XCTestCase {
             ["start"]: 0, ["stop"]: 0, ["url"]: 1, ["status"]: 0, ["update"]: 1,
             ["display"]: 1, ["display", "add"]: 0, ["display", "remove"]: 0,
             ["direct"]: 1, ["direct", "on"]: 1, ["direct", "off"]: 0, ["direct", "rotate-token"]: 0,
-            ["wake"]: 1, ["help"]: 0, ["--help"]: 0, ["-h"]: 0,
+            ["unpublish"]: 0, ["wake"]: 1, ["help"]: 0, ["--help"]: 0, ["-h"]: 0,
         ]
         let paths = BareumCLICommand.paths
         XCTAssertEqual(Set(paths), Set(cases.keys), "명령표의 모든 갈래에 시험이 필요합니다.")
@@ -36,6 +36,7 @@ final class BareumCLITests: XCTestCase {
                 cli.launch = { launches += 1; return 0 }
                 cli.launchWait = .zero
                 cli.stopHost = { running }
+                cli.unpublish = { XCTAssertFalse(running); return .removed }
                 cli.loadDirect = { DirectNetworkConfig(enabled: true, port: 7454, token: "") }
                 cli.saveDirect = { saved = $0 }
                 cli.emit = { line, _ in output.append(line) }
@@ -54,7 +55,7 @@ final class BareumCLITests: XCTestCase {
                     }
                 }
                 let code = cli.execute(path)
-                XCTAssertEqual(code, !running && path == ["status"] ? 1 : (!running && path == ["direct","on"] ? 0 : expected), "\(path), 실행 중: \(running)")
+                XCTAssertEqual(code, (!running && path == ["status"]) || (running && path == ["unpublish"]) ? 1 : (!running && path == ["direct","on"] ? 0 : expected), "\(path), 실행 중: \(running)")
                 XCTAssertEqual(launches, !running && path == ["start"] ? 1 : 0)
                 XCTAssertFalse(output.isEmpty, "\(path)")
                 let message = output.joined(separator: "\n")
