@@ -1,7 +1,7 @@
 파일	추가	제거	까닭
 macos/Sources/TailRemote/AITroubleshoot.swift	1	1	도움말 URL 설정
-macos/Sources/TailRemote/App.swift	50	41	서버 시작과 끝에 관문을 연결하고 게시 전 준비 및 테일넷 확인, 끈 테일넷의 게시 제거, 내려받기 직전 접속 확인, 자동 로그인 등록 제거, 메뉴 상태 연결
-macos/Sources/TailRemote/CLI.swift	169	217	공통 상태 출력, 제거할 때 쓰는 게시 제거 명령, 실행 중 파일 덮어쓰기 방지, 접속 코드와 LAN URL 출력 제거
+macos/Sources/TailRemote/App.swift	54	41	서버 시작과 끝에 관문을 연결하고 게시 전 준비 및 테일넷 확인, 끈 테일넷과 읽지 못한 설정의 게시 제거, 종료할 때 게시 제거, 끝나는 중인 앱 기다리기, 내려받기 직전 접속 확인, 자동 로그인 등록 제거, 메뉴 상태 연결
+macos/Sources/TailRemote/CLI.swift	173	217	공통 상태 출력, 제거할 때 쓰는 게시 제거와 로그인 등록 풀기 명령, 종료 명령이 앱이 끝날 때까지 기다림, 실행 중 파일 덮어쓰기 방지, 접속 코드와 LAN URL 출력 제거
 macos/Sources/TailRemote/DirectNetwork.swift	9	12	LAN 기본 포트와 설정 경로, 원본 포트 거절, 읽지 못한 설정 구분과 사본, 코드 저장 때 세대 번호 갱신
 macos/Sources/TailRemote/DirectNetworkBonjour.swift	6	4	광고 차단을 테일넷 게시와 분리
 macos/Sources/TailRemote/HostController.swift	9	5	처리 직전 접속 확인, 설정 대기열의 저장 우선 처리, 메모리 갱신과 LAN 오류 분리, 로컬 조회 및 맞조작 응답
@@ -15,7 +15,7 @@ macos/Sources/TailRemote/Platform/PlatformTransfer.swift	3	3	클립보드 임시
 macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	6	5	데몬 plist와 소켓 경로, 등록 전과 접속한 쪽의 강화 런타임 확인
 macos/Sources/TailRemote/Server.swift	6	4	자기 이름 확인에 쓸 테일넷 URL 읽기, 관문 공유와 로컬 및 테일넷 연결, 번역 폴더 전달, 시험 리스너를 루프백에 한정
 macos/Sources/TailRemote/ServerDirectAuth.swift	5	4	LAN 요청 관문과 쿠키 이름 분리
-macos/Sources/TailRemote/TSAccess.swift	4	4	우리 게시 판정 함수를 게시 제거와 공유, 테일넷과 로컬 포트, 파일이 바뀔 때만 앱 서명 재확인
+macos/Sources/TailRemote/TSAccess.swift	7	7	우리 게시 판정 함수를 게시 제거와 공유, 종료가 시작되면 게시 명령을 막고 진행 중인 것을 기다림, 테일넷과 로컬 포트, 파일이 바뀔 때만 앱 서명 재확인
 macos/Sources/TailRemote/TailHTTP.swift	3	1	본문 조각을 받을 때마다 접속 확인
 macos/Sources/TailRemote/UI/AppLanguage.swift	1	1	번역의 제품 이름과 포트
 macos/Sources/TailRemote/UI/HubShareCards.swift	29	8	관문 상태와 Tailscale 미설치 표시, 중복 단추와 LAN 실패 링크 가림
