@@ -2,33 +2,65 @@ import AppKit
 import Darwin
 import Foundation
 
-struct BareumOriginalPresence: Equatable {
-    enum State: Equatable { case present, absent, unknown }
+struct BareumOriginalPresence: Codable, Equatable {
+    enum State: Codable, Equatable { case present, absent, unknown }
 
     private static let bundleIdentifier = "com.reddawn.tailremote"
     private static let socket = "/var/run/tailremote/input.sock"
-    private static let servePort = 7443
+    static let servePort = 7443
     private static let targetPort = 17581
 
     var app: State = .unknown
     var daemon: State = .unknown
     var serve: State = .unknown
 
+    enum Failure: String, Codable {
+        case notChecked, daemonPathUnexpected, daemonLookupFailed
+        case tailscaleUnavailable, serveQueryFailed, serveResponseInvalid, hostQueryFailed
+
+        func message(korean: Bool) -> String {
+            let text: (String, String)
+            switch self {
+            case .notChecked: text = ("첫 조회 대기", "Initial check pending")
+            case .daemonPathUnexpected: text = ("데몬 경로가 소켓이 아닙니다", "Daemon path is not a socket")
+            case .daemonLookupFailed: text = ("데몬 소켓 조회 실패", "Daemon socket query failed")
+            case .tailscaleUnavailable: text = ("Tailscale 명령 확인 실패", "Tailscale executable unavailable")
+            case .serveQueryFailed: text = ("Serve 조회 실패", "Serve query failed")
+            case .serveResponseInvalid: text = ("Serve 응답 해석 실패", "Could not interpret Serve response")
+            case .hostQueryFailed: text = ("실행 중인 앱의 상태 조회 실패", "Could not read status from the running host")
+            }
+            return korean ? text.0 : text.1
+        }
+    }
+
+    var daemonFailure: Failure?
+    var serveFailure: Failure?
+
+    var hasPresence: Bool { [app, daemon, serve].contains(.present) }
+    var hasUnknown: Bool { [app, daemon, serve].contains(.unknown) }
+
     @MainActor
-    static func read() async -> Self {
-        let app: State = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
+    static func appState() -> State {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
             .contains(where: { !$0.isTerminated }) ? .present : .absent
-        return await Task.detached(priority: .utility) {
-            Self(app: app, daemon: socketState(at: socket), serve: readServe())
-        }.value
+    }
+
+    static func read(app: State) -> Self {
+        let (daemon, daemonFailure) = readSocket(at: socket)
+        let (serve, serveFailure) = readServe()
+        return Self(app: app, daemon: daemon, serve: serve, daemonFailure: daemonFailure, serveFailure: serveFailure)
     }
 
     static func socketState(at path: String) -> State {
+        readSocket(at: path).0
+    }
+
+    private static func readSocket(at path: String) -> (State, Failure?) {
         var info = stat()
         if lstat(path, &info) == 0 {
-            return (info.st_mode & S_IFMT) == S_IFSOCK ? .present : .unknown
+            return (info.st_mode & S_IFMT) == S_IFSOCK ? (.present, nil) : (.unknown, .daemonPathUnexpected)
         }
-        return errno == ENOENT ? .absent : .unknown
+        return errno == ENOENT ? (.absent, nil) : (.unknown, .daemonLookupFailed)
     }
 
     static func serveState(from data: Data) -> State {
@@ -91,8 +123,10 @@ struct BareumOriginalPresence: Equatable {
         port == targetPort && ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host.lowercased())
     }
 
-    private static func readServe() -> State {
-        guard let executable = try? TSAccess.cachedExecutable() else { return .unknown }
+    private static func readServe() -> (State, Failure?) {
+        guard let executable = TSAccess.defaultCandidatePaths.first(where: {
+            FileManager.default.isExecutableFile(atPath: $0) && TSAccess.isTrustedExecutable(at: $0)
+        }) else { return (.unknown, .tailscaleUnavailable) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = ["serve", "status", "--json"]
@@ -105,14 +139,19 @@ struct BareumOriginalPresence: Equatable {
         process.standardError = FileHandle.nullDevice
         do {
             try process.run()
-            let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
+            let deadline = DispatchWorkItem {
+                // 이 조회에서 만든 프로세스만 종료한다.
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            }
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3, execute: deadline)
             defer { deadline.cancel() }
             let data = try output.fileHandleForReading.readToEnd() ?? Data()
             process.waitUntilExit()
-            return process.terminationStatus == 0 ? serveState(from: data) : .unknown
+            guard process.terminationStatus == 0 else { return (.unknown, .serveQueryFailed) }
+            let state = serveState(from: data)
+            return (state, state == .unknown ? .serveResponseInvalid : nil)
         } catch {
-            return .unknown
+            return (.unknown, .serveQueryFailed)
         }
     }
 
@@ -124,8 +163,13 @@ struct BareumOriginalPresence: Equatable {
         let unknown = items.filter { $0.0 == .unknown }.map(\.1).joined(separator: ", ")
         guard !present.isEmpty || !unknown.isEmpty else { return nil }
         var lines = [String]()
-        if !present.isEmpty { lines.append(korean ? "원본이 아직 실행 중입니다. \(present)" : "Original still active: \(present).") }
+        if !present.isEmpty { lines.append(korean ? "원본 실행 항목이 있습니다. \(present)" : "Original running: \(present).") }
         if !unknown.isEmpty { lines.append(korean ? "확인하지 못함: \(unknown)" : "Could not verify: \(unknown).") }
+        if hasUnknown {
+            let reasons = [daemonFailure, serveFailure].compactMap { $0 }
+            lines.append((reasons.isEmpty ? [Failure.notChecked] : reasons)
+                .map { $0.message(korean: korean) }.joined(separator: ", "))
+        }
         lines.append(korean ? "원본은 이 앱의 접속 코드를 묻지 않습니다." : "The original does not ask for this app’s access code.")
         return lines.joined(separator: "\n")
     }

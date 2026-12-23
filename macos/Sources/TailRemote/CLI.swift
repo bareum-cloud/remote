@@ -24,10 +24,12 @@ enum TailRemoteCLI {
         exit(status)
     }
 
+    @MainActor // Bareum
     static func run(_ args: [String]) -> Never {
         let cmd = args[1]
         let rest = Array(args.dropFirst(2))
 
+        if let code = handleBareumStatusCommand(cmd, args: rest) { exit(code) } // Bareum
         let code: Int32
         switch cmd {
         case "help", "--help", "-h":
@@ -55,6 +57,16 @@ enum TailRemoteCLI {
         }
         exit(code)
     }
+    @MainActor // Bareum
+    private static func handleBareumStatusCommand(_ command: String, args: [String]) -> Int32? { // Bareum
+        BareumStatusCommand.run(command, args: args, request: { // Bareum
+            guard case .response(200, let data) = localRequest(method: "GET", path: BareumStatus.path, body: nil, timeout: 0.75) else { return nil } // Bareum
+            return data // Bareum
+        }, launch: { // Bareum
+            guard let app = resolveAppBundleURL() else { return 1 } // Bareum
+            return try runOpen(["-g", "-a", app.path, "--args", "--headless"]) // Bareum
+        }) // Bareum
+    } // Bareum
 
     @inline(never)
     private static func printHelp() {

@@ -58,20 +58,21 @@ final class DirectNetworkAdvertiser: NSObject, NetServiceDelegate, @unchecked Se
         return txt
     }
 
-    func sync(remoteURL: String?, directPort: UInt16?) {
+    func sync(remoteURL: String?, directPort: UInt16?, publish: ((UInt16, String?) -> Void)? = nil) { // Bareum
         guard BareumGateState.allowsPublication else { return } // Bareum
+        let publish = publish ?? { self.start(port: $0, url: $1) } // Bareum
         if let remoteURL {
             let trimmed = remoteURL.trimmingCharacters(in: .whitespacesAndNewlines)
             if let parsed = URL(string: trimmed),
                parsed.scheme?.lowercased() == "https",
                let host = parsed.host, !host.isEmpty {
                 let port = parsed.port.flatMap { UInt16(exactly: $0) } ?? UInt16(TSAccess.remotePort)
-                start(port: port, url: trimmed)
+                publish(port, trimmed) // Bareum
                 return
             }
         }
         if let directPort, directPort > 0 {
-            start(port: directPort)
+            publish(directPort, nil) // Bareum
             return
         }
         stop()

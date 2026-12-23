@@ -2,11 +2,13 @@
 import argparse
 import collections
 import ipaddress
+import json
 import os
 import plistlib
 import re
 import subprocess
 import sys
+import tempfile
 import unicodedata
 from pathlib import Path
 
@@ -214,13 +216,24 @@ def check_bundle(app):
             assert b"tailremote.com" not in path.read_bytes().lower(), path.name
 
     exec_path = contents / "MacOS" / info["CFBundleExecutable"]
-    for args, status in [(("--help",), 0), (("help",), 0), (("-h",), 0),
-                         (("display",), 1), (("direct",), 1)]:
-        result = subprocess.run([exec_path, *args], capture_output=True, text=True)
-        assert result.returncode == status, f"명령 종료값이 다릅니다. {args}"
-        output = result.stdout + result.stderr
-        assert "bareum-remote" in output, f"사용 안내에 새 명령이 없습니다. {args}"
-        assert not re.search(r"tailremote", output, re.IGNORECASE), f"도움말에 원본 명령이 있습니다. {args}"
+    # 도움말이 원본 상태도 표시하므로 꾸러미 시험에서는 자식 프로세스와 접속을 막는다.
+    profile = '(version 1)(allow default)(deny network*)' + (
+        f'(deny process-exec (require-not (literal {json.dumps(str(exec_path), ensure_ascii=False)})))'
+    )
+    with tempfile.TemporaryDirectory(prefix="bareum-cli-") as fixture:
+        for args, status in [(("--help",), 0), (("help",), 0), (("-h",), 0),
+                             (("display",), 1), (("direct",), 1)]:
+            result = subprocess.run(
+                ["/usr/bin/sandbox-exec", "-p", profile, exec_path, *args], capture_output=True, text=True,
+                env={"PATH": "/usr/bin:/bin", "BAREUM_REMOTE_SETTINGS_PATH": str(Path(fixture) / "settings.json")},
+                timeout=10,
+            )
+            assert result.returncode == status, f"명령 종료값이 다릅니다. {args}"
+            output = result.stdout + result.stderr
+            assert "bareum-remote" in output, f"사용 안내에 새 명령이 없습니다. {args}"
+            assert not re.search(r"tailremote", output, re.IGNORECASE), f"도움말에 원본 명령이 있습니다. {args}"
+            if status == 0:
+                assert "Remote blocked" in output and "quit it from its own menu" in output
 
 
 def main():
@@ -232,7 +245,7 @@ def main():
         print(check.__name__ + " OK")
     check_internal_names()
     if args.bundle:
-        check_bundle(args.bundle)
+        check_bundle(args.bundle.resolve(strict=True))
         print("check_bundle OK")
 
 

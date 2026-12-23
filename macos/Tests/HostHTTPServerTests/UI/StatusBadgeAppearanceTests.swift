@@ -96,7 +96,7 @@ final class StatusBadgeAppearanceTests: XCTestCase {
             onPeersUpdated: { _ in },
             readRecent: { [:] }
         )
-        let vc = HubViewController(model: model)
+        let vc = HubViewController(model: model, bareumStatusOverride: BareumStatus(remoteBlocked: false)) // Bareum
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: HubTheme.windowWidth, height: HubTheme.initialHeight),
             styleMask: [.titled, .closable],

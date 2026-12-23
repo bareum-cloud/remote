@@ -37,7 +37,7 @@ final class NonModalAlert: NSObject {
             { response, button in
                 guard response == .alertSecondButtonReturn else { return false }
                 AITroubleshoot.copyPrompt(context: context, error: rawError, status: status)
-                alert.informativeText = AppLanguage.t("ai.copied")
+                alert.informativeText = BareumStatusMonitor.shared.current.alertText(AppLanguage.t("ai.copied"), korean: AppLanguage.shared.resolvedCode == "ko") // Bareum
                 button.title = AppLanguage.t("share.copied")
                 button.isEnabled = false
                 return true
@@ -45,7 +45,7 @@ final class NonModalAlert: NSObject {
         }
         if let existing = active.first(where: { $0.tag == tag }) {
             existing.alert.messageText = title
-            existing.alert.informativeText = summary
+            existing.alert.informativeText = BareumStatusMonitor.shared.current.alertText(summary, korean: AppLanguage.shared.resolvedCode == "ko") // Bareum
             if existing.alert.buttons.count > 1 {
                 existing.alert.buttons[1].title = AppLanguage.t("ai.copy")
                 existing.alert.buttons[1].isEnabled = true
@@ -59,7 +59,7 @@ final class NonModalAlert: NSObject {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = title
-        alert.informativeText = summary
+        alert.informativeText = BareumStatusMonitor.shared.current.alertText(summary, korean: AppLanguage.shared.resolvedCode == "ko") // Bareum
         let okButton = alert.addButton(withTitle: AppLanguage.t("update.ok"))
         okButton.keyEquivalent = "\r"
         alert.addButton(withTitle: AppLanguage.t("ai.copy"))

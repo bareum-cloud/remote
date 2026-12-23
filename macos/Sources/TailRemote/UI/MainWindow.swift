@@ -5,6 +5,7 @@ import AppKit
 @MainActor
 final class HubViewController: NSViewController {
     let model: HubViewModel
+    private let bareumStatusOverride: BareumStatus? // Bareum
     private let onDesiredHeight: ((CGFloat) -> Void)?
 
     let rootView = ThemedView(
@@ -17,6 +18,7 @@ final class HubViewController: NSViewController {
     let titlebarTabsContainer = ThemedView(style: .fill(.labelColor, alpha: 0.06))
     var tailscaleTabBtn: ShareTabButton!
     var directTabBtn: ShareTabButton!
+    private let originalBanner = BareumOriginalBanner() // Bareum
     let statusPill = ThemedView(pill: true)
     private let statusDot = HubTheme.makeDot(size: 7, color: .systemGreen)
     let statusLabel = HubTheme.makeLabel("", size: 12, weight: .semibold)
@@ -60,8 +62,9 @@ final class HubViewController: NSViewController {
     private var renderedPeerIDs: [String] = []
     private var renderedState: HubState?
 
-    init(model: HubViewModel, onDesiredHeight: ((CGFloat) -> Void)? = nil) {
+    init(model: HubViewModel, bareumStatusOverride: BareumStatus? = nil, onDesiredHeight: ((CGFloat) -> Void)? = nil) { // Bareum
         self.model = model
+        self.bareumStatusOverride = bareumStatusOverride // Bareum
         self.onDesiredHeight = onDesiredHeight
         super.init(nibName: nil, bundle: nil)
     }
@@ -156,7 +159,7 @@ final class HubViewController: NSViewController {
         shareCardContent.pinEdges(to: shareCard, inset: 16)
 
         let shareSection = HubTheme.makeStack([shareTitleLabel, permissionsBanner.view, shareCard], orientation: .vertical, alignment: .width, spacing: 9)
-        bodyStack.addArrangedSubview(BareumOriginalBanner()) // Bareum
+        bodyStack.addArrangedSubview(originalBanner) // Bareum
         bodyStack.addArrangedSubview(shareSection)
 
         // Devices section
@@ -263,7 +266,10 @@ final class HubViewController: NSViewController {
                 self.render(self.model.makeState())
             }
         }
-        observers = [langObs, updObs]
+        let statusObs = NotificationCenter.default.addObserver(forName: BareumStatusMonitor.didChange, object: nil, queue: .main) { [weak self] _ in // Bareum
+            MainActor.assumeIsolated { if let self { self.render(self.model.makeState(), force: true) } } // Bareum
+        } // Bareum
+        observers = [langObs, updObs, statusObs] // Bareum
     }
 
     func render(_ state: HubState, force: Bool = false) {
@@ -271,24 +277,27 @@ final class HubViewController: NSViewController {
         renderedState = state
 
         let lang = AppLanguage.shared
+        let status = bareumStatusOverride ?? BareumStatusMonitor.shared.current // Bareum
+        let korean = lang.resolvedCode == "ko" // Bareum
+        originalBanner.render(status, korean: korean) // Bareum
         let permissionsReady = state.screenRecording && state.accessibility
 
         // Titlebar tabs & right controls
-        let tsActive = state.remoteURL != nil && state.networkError == nil
-        let dnActive = state.directEnabled && state.directError == nil
+        let tsActive = !status.remoteBlocked && state.remoteURL != nil && state.networkError == nil // Bareum
+        let dnActive = !status.remoteBlocked && state.directEnabled && state.directError == nil // Bareum
         tailscaleTabBtn.update(selected: state.shareTab == .tailscale, active: tsActive)
         directTabBtn.update(selected: state.shareTab == .direct, active: dnActive)
         titlebarTabsContainer.isHidden = !permissionsReady
 
         let online = tsActive || dnActive
         let ready = online && permissionsReady
-        statusLabel.stringValue = !online
+        statusLabel.stringValue = status.blockedText(.windowBadge, korean: korean) ?? (!online // Bareum
             ? lang.t("status.offline")
             : (!permissionsReady
                 ? lang.t("status.setupNeeded")
                 : (state.connections > 0
                     ? lang.t("status.connected", ["count": "\(state.connections)"])
-                    : lang.t("status.ready")))
+                    : lang.t("status.ready")))) // Bareum
         let statusColor: NSColor = ready ? .systemGreen : .systemOrange
         statusLabel.textColor = ready ? .labelColor : .systemOrange
         statusDot.style = .fill(statusColor)
@@ -307,19 +316,27 @@ final class HubViewController: NSViewController {
             directCard.view.isHidden = showTailscale
             if showTailscale {
                 directCard.closePortPopover()
-                tailscaleCard.update(state: state, lang: lang)
+                tailscaleCard.update(state: state, lang: lang, status: status) // Bareum
             } else {
-                directCard.update(state: state, lang: lang)
+                directCard.update(state: state, lang: lang, status: status) // Bareum
             }
         }
 
         // Devices section
         devicesTitleLabel.stringValue = lang.t("devices.title")
-        let showSpinner = state.discovering && state.peers.isEmpty
+        let showSpinner = !status.remoteBlocked && state.discovering && state.peers.isEmpty // Bareum
         devicesSpinner.isHidden = !showSpinner
         if showSpinner { devicesSpinner.startAnimation(nil) } else { devicesSpinner.stopAnimation(nil) }
 
-        if let error = state.discoveryError, state.peers.isEmpty {
+        if let text = status.blockedText(.devices, korean: korean) { // Bareum
+            emptyCard.isHidden = false // Bareum
+            peersCard.isHidden = true // Bareum
+            clearPeerRowsIfNeeded() // Bareum
+            emptyIconView.image = HubTheme.symbolImage("network.slash", size: 22, weight: .regular) // Bareum
+            emptyTitleLabel.stringValue = lang.t("devices.title") // Bareum
+            emptySubtitleLabel.stringValue = text // Bareum
+            emptyAICopyButton.isHidden = true // Bareum
+        } else if let error = state.discoveryError, state.peers.isEmpty { // Bareum
             emptyCard.isHidden = false
             peersCard.isHidden = true
             clearPeerRowsIfNeeded()
@@ -349,7 +366,7 @@ final class HubViewController: NSViewController {
         }
 
         // Footer
-        updateFooterUpdaterControl(state: state, lang: lang)
+        updateFooterUpdaterControl(state: state, lang: lang, status: status) // Bareum
         displayErrorLabel.stringValue = state.displayError ?? ""
         displayErrorLabel.isHidden = (state.displayError == nil)
 
@@ -363,6 +380,7 @@ final class HubViewController: NSViewController {
 
         launchAtLoginCheckbox.attributedTitle = NSAttributedString(string: lang.t("footer.launchAtLogin"), attributes: checkboxAttrs)
         launchAtLoginCheckbox.state = state.launchAtLogin ? .on : .off
+        launchAtLoginCheckbox.toolTip = status.loginDisabledText(korean: korean) // Bareum
 
         notifyDesiredHeight()
     }
@@ -406,7 +424,7 @@ final class HubViewController: NSViewController {
         return box
     }
 
-    private func updateFooterUpdaterControl(state: HubState, lang: AppLanguage) {
+    private func updateFooterUpdaterControl(state: HubState, lang: AppLanguage, status: BareumStatus) { // Bareum
         if lastFooterUpdaterState == state.updaterState,
            lastFooterLanguageCode == state.languageCode,
            lastFooterAppVersion == state.appVersion,
@@ -429,7 +447,15 @@ final class HubViewController: NSViewController {
         let next: NSView
 
         let updater = model.updater
+        let disabledReason = status.updatesDisabledText(korean: lang.resolvedCode == "ko", configured: updater.updatesConfigured) // Bareum
         switch state.updaterState {
+        case _ where disabledReason != nil: // Bareum
+            let disabled = NSButton(title: disabledReason ?? "", target: nil, action: nil) // Bareum
+            disabled.translatesAutoresizingMaskIntoConstraints = false // Bareum
+            disabled.bezelStyle = .inline // Bareum
+            disabled.isEnabled = false // Bareum
+            disabled.toolTip = disabledReason // Bareum
+            next = disabled // Bareum
         case .available(let release):
             let text = lang.t("menu.updateAvailable", ["version": release.version])
             next = makeFooterIconButton(symbol: "arrow.up.circle.fill", size: 16, tint: .controlAccentColor, tooltip: text, a11y: text) {

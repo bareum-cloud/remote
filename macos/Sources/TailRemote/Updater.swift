@@ -7,6 +7,7 @@ final class AppUpdater {
     static let didChangeNotification = Notification.Name("TailRemoteAppUpdaterDidChange")
 
     private let manifestURL: URL? // Bareum
+    var updatesConfigured: Bool { manifestURL != nil } // Bareum
 
     enum State: Equatable {
         case idle

@@ -325,7 +325,7 @@ final class TailscaleShareCard {
     }
 
     private let deviceNameLabel = HubTheme.makeLabel("", size: 15, weight: .semibold)
-    private let subtitleLabel = HubTheme.makeLabel("", size: 12.5, color: .secondaryLabelColor)
+    private let subtitleLabel = HubTheme.makeLabel("", size: 12.5, color: .secondaryLabelColor, singleLine: false) // Bareum
     private let consoleButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("tailscale.openConsole"))
     private let aiCopyButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("ai.copy"))
     private let copyButton = ModernButton(variant: .primary, compact: false)
@@ -361,7 +361,15 @@ final class TailscaleShareCard {
         mainRow.pinEdges(to: view)
     }
 
-    func update(state: HubState, lang: AppLanguage) {
+    func update(state: HubState, lang: AppLanguage, status: BareumStatus) { // Bareum
+        if let text = status.blockedText(.tailscaleCard, korean: lang.resolvedCode == "ko") { // Bareum
+            deviceNameLabel.stringValue = state.deviceName // Bareum
+            subtitleLabel.stringValue = text // Bareum
+            subtitleLabel.textColor = .systemOrange // Bareum
+            for control in [consoleButton, aiCopyButton, copyButton] { control.isHidden = true } // Bareum
+            qrBadge.update(url: nil) // Bareum
+            return // Bareum
+        } // Bareum
         let httpsRequired = state.networkError?.contains("login.tailscale.com/admin/dns") == true
         let showAI = state.networkError.map { !AITroubleshoot.isSimpleTailscalePrerequisite($0) } ?? false
 
@@ -425,7 +433,7 @@ final class DirectShareCard: NSObject {
     private let titleLabel = HubTheme.makeLabel("", size: 15, weight: .semibold)
     let portPill = HubActionControl()
     private let portLabel = HubTheme.makeLabel("", size: 11, weight: .medium, monospaced: true, color: .secondaryLabelColor)
-    private let subtitleLabel = HubTheme.makeLabel("", size: 12.5, color: .secondaryLabelColor)
+    private let subtitleLabel = HubTheme.makeLabel("", size: 12.5, color: .secondaryLabelColor, singleLine: false) // Bareum
     private let enableSwitch = NSSwitch()
 
     private let expandedStack = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 16)
@@ -534,8 +542,20 @@ final class DirectShareCard: NSObject {
         rootStack.pinEdges(to: view)
     }
 
-    func update(state: HubState, lang: AppLanguage) {
+    func update(state: HubState, lang: AppLanguage, status: BareumStatus) { // Bareum
         titleLabel.stringValue = lang.t("direct.title")
+        enableSwitch.isEnabled = !status.remoteBlocked // Bareum
+        if let text = status.blockedText(.lanCard, korean: lang.resolvedCode == "ko", lanConfigured: state.directEnabled) { // Bareum
+            subtitleLabel.stringValue = text // Bareum
+            subtitleLabel.textColor = .systemOrange // Bareum
+            enableSwitch.state = state.directEnabled ? .on : .off // Bareum
+            iconBadge.configure(symbol: "network", tone: .muted) // Bareum
+            aiRow.isHidden = true // Bareum
+            expandedStack.isHidden = true // Bareum
+            closePortPopover() // Bareum
+            qrBadge.update(url: nil) // Bareum
+            return // Bareum
+        } // Bareum
         currentPort = state.directPort
         portLabel.stringValue = ":\(state.directPort)"
         portPill.customAccessibilityLabel = "\(lang.t("direct.portTitle")) :\(state.directPort)"

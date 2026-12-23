@@ -4,6 +4,7 @@ import XCTest
 @testable import TailRemote
 
 final class BareumGateTests: XCTestCase {
+    private let handlerCalls = OSAllocatedUnfairLock(initialState: 0)
     private let verifiedProxy = OSAllocatedUnfairLock(initialState: false)
     private let proxyHost = "host.example:7453"
     private let fixtureCode = "A3K9M7"
@@ -24,7 +25,12 @@ final class BareumGateTests: XCTestCase {
         let file = root.appendingPathComponent("style.css")
         let instance = HostHTTPServer(
             webRoot: root, port: 0,
-            handler: { _ in try .json(["fixture": true]) },
+            handler: { [handlerCalls] request in
+                handlerCalls.withLock { $0 += 1 }
+                if request.path == BareumStatus.path,
+                   let response = try await BareumStatusMonitor.shared.response(to: request) { return response }
+                return try .json(["fixture": true])
+            },
             createUpload: { _, _, _, _, _, _ in throw SocketFailure("fixture upload") },
             downloadLookup: { _ in (file, "sample.css") },
             tailscaleProxyVerifier: { [verifiedProxy] _, _, _ in verifiedProxy.withLock { $0 } }
@@ -79,7 +85,7 @@ final class BareumGateTests: XCTestCase {
             ("GET", "/"), ("GET", "/display/1"), ("HEAD", "/"), ("GET", "/style.css"),
             ("GET", "/i18n/ko.json"), ("GET", "/t/\(fixtureCode)"), ("GET", "/T/\(fixtureCode)"),
             ("GET", "/?token=\(fixtureCode)"), ("POST", "/api/auth"),
-            ("GET", "/api/status"), ("GET", "/api/device"), ("GET", "/api/peers"),
+            ("GET", "/api/status"), ("GET", BareumStatus.path), ("GET", "/api/device"), ("GET", "/api/peers"),
             ("GET", "/api/control-state"), ("POST", "/api/control-state"), ("POST", "/api/wake"),
             ("POST", "/api/update/check"), ("POST", "/api/update/install"), ("POST", "/api/direct"),
             ("POST", "/api/offer"), ("POST", "/api/sessions/fixture/input"),
@@ -111,9 +117,12 @@ final class BareumGateTests: XCTestCase {
         try assertDenied(.lan)
     }
 
-    func testLocalRequiresKeyAndRetainsManagementAndStaticRoutes() throws {
+    func testLocalRequiresKeyAndRetainsManagementAndStaticRoutes() async throws {
         XCTAssertEqual(try request("GET", "/api/status", lane: .local, authenticated: false).status, 403)
         XCTAssertEqual(try request("GET", "/api/status", lane: .local).json["fixture"] as? Bool, true)
+        let statusReply = try request("GET", BareumStatus.path, lane: .local)
+        XCTAssertEqual(statusReply.status, 200)
+        XCTAssertTrue(try JSONDecoder().decode(BareumStatus.self, from: statusReply.body).remoteBlocked)
         XCTAssertEqual(try request("POST", "/api/direct", lane: .local).status, 200)
         XCTAssertEqual(try request("GET", "/", lane: .local).status, 200)
         XCTAssertEqual(try request("GET", "/style.css", lane: .local).body, Data("/* fixture */".utf8))
@@ -141,6 +150,35 @@ final class BareumGateTests: XCTestCase {
             XCTAssertEqual(response.status, 403)
             XCTAssertEqual(response.json["error"] as? String, "Remote access is disabled.")
         }
+    }
+
+    func testMethodPathAndHeaderMatrixOnLocalAndLANPorts() throws {
+        let localHeaders: [[String]] = [
+            [], ["Forwarded: for=192.0.2.10"], ["X-Forwarded-Proto: https"],
+            ["Tailscale-User-Name: fixture"], ["X-Forwarded-Host: host.example"]
+        ]
+        let lanHeaders: [[String]] = [
+            [], ["Cookie: fixture=invalid"], ["Connection: Upgrade", "Upgrade: websocket"]
+        ]
+
+        for verified in [false, true] {
+            verifiedProxy.withLock { $0 = verified }
+            for authenticated in [false, true] {
+                for (lane, variants) in [(Lane.local, localHeaders), (.lan, lanHeaders)] {
+                    for headers in variants where lane == .lan || verified || !authenticated || !headers.isEmpty {
+                        for method in ["GET", "HEAD", "POST", "DELETE"] {
+                            for path in ["/", "/style.css", BareumStatus.path, "/api/offer", "/api/files/upload"] {
+                                let reply = try request(method, path, lane: lane, authenticated: authenticated,
+                                                        extraHeaders: headers)
+                                XCTAssertEqual(reply.status, 403, "\(lane) \(method) \(path)")
+                                XCTAssertNil(reply.headers["set-cookie"])
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(handlerCalls.withLock { $0 }, 0)
     }
 
     func testForwardingHeadersAndLocalhostDoNotGrantLocalAccess() throws {

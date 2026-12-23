@@ -87,9 +87,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let headlessLaunch = CommandLine.arguments.contains("--headless")
         let loginLaunch = headlessLaunch || NSAppleEventManager.shared().currentAppleEvent?
             .paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == AEKeyword(keyAELaunchedAsLogInItem)
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) // Bareum
         statusItem.button?.image = Self.makeStatusBarIcon()
-        BareumOriginalBanner.configureStatusItem(statusItem) // Bareum
+        statusItem.button?.imagePosition = .imageLeading // Bareum
+        let monitor = BareumStatusMonitor.shared // Bareum
+        renderBareumMenuStatus(monitor.current) // Bareum
+        if !uiTestMode { monitor.start { [weak self] in self?.renderBareumMenuStatus($0) } } // Bareum
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -253,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !uiTestMode, let server {
             LocalKeyStore.remove(at: LocalKeyStore.defaultURL, matching: server.localKey)
         }
+        BareumStatusMonitor.shared.stop() // Bareum
         tailnetRecovery.stop()
         menuDiscoveryGen &+= 1
         pathMonitor?.cancel()
@@ -310,6 +314,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let peerItemTag = 100
 
     private func makePeerItems() -> [NSMenuItem] {
+        if let text = BareumStatusMonitor.shared.current.blockedText(.menuList, korean: AppLanguage.shared.resolvedCode == "ko") { // Bareum
+            return text.components(separatedBy: "\n").map { NSMenuItem(title: $0, action: nil, keyEquivalent: "") } // Bareum
+        } // Bareum
         if peers.isEmpty {
             let item = NSMenuItem(title: discoveryMessage, action: nil, keyEquivalent: "")
             item.tag = Self.peerItemTag
@@ -354,10 +361,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.insertItem(item, at: firstIndex + offset)
         }
     }
+    private func renderBareumMenuStatus(_ status: BareumStatus) { // Bareum
+        let korean = AppLanguage.shared.resolvedCode == "ko" // Bareum
+        statusItem.button?.title = status.blockedText(.menuTitle, korean: korean) ?? "" // Bareum
+        let tooltip = status.blockedText(.menuTooltip, korean: korean) ?? BareumIdentity.productName // Bareum
+        let changed = statusItem.button?.toolTip != tooltip // Bareum
+        statusItem.button?.toolTip = tooltip // Bareum
+        if changed, let openMenu, status.remoteBlocked { menuNeedsUpdate(openMenu) } // Bareum
+    } // Bareum
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let title = startupError ?? (host.access == nil
+        let title = BareumStatusMonitor.shared.current.blockedText(.menuTitle, korean: AppLanguage.shared.resolvedCode == "ko") ?? startupError ?? (host.access == nil // Bareum
             ? AppLanguage.t("menu.local")
             : AppLanguage.t("menu.connected", ["count": "\(host.media.sessionCount)"]))
         menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
@@ -367,7 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: AppLanguage.t("menu.open"), action: #selector(openMainWindow), keyEquivalent: ",").target = self
-        if host.networkError != nil {
+        if !BareumStatusMonitor.shared.current.remoteBlocked && host.networkError != nil { // Bareum
             menu.addItem(withTitle: AppLanguage.t("menu.connectTailscale"), action: #selector(connectAgain), keyEquivalent: "").target = self
         }
         let updateTitle: String?
@@ -405,6 +420,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         menuDiscoveryGen &+= 1
         openMenu = menu
+        guard !BareumStatusMonitor.shared.current.remoteBlocked else { return } // Bareum
         let gen = menuDiscoveryGen
         PeerDiscovery.discover(recent: recent) { [weak self] result in
             DispatchQueue.main.async {

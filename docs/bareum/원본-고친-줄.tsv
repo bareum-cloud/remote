@@ -1,11 +1,12 @@
 파일	추가	제거	까닭
 macos/Sources/TailRemote/AITroubleshoot.swift	1	1	도움말 URL 설정
-macos/Sources/TailRemote/App.swift	7	4	자동 게시와 로그인 등록 제한, 제품 이름, 원본 감지 시작
-macos/Sources/TailRemote/CLI.swift	30	66	도움말, 명령, 포트, 앱 탐색, 제품 이름
+macos/Sources/TailRemote/App.swift	26	7	자동 게시와 로그인 등록 제한, 앱 수명에 맞춘 상태 조회와 메뉴 표시
+macos/Sources/TailRemote/CLI.swift	42	66	차단 상태 명령과 앱 조회 연결, 기존 도움말과 포트 및 이름 분리
 macos/Sources/TailRemote/DirectNetwork.swift	3	3	LAN 기본 포트와 설정 경로
-macos/Sources/TailRemote/DirectNetworkBonjour.swift	2	1	광고 제한과 Bonjour 이름
-macos/Sources/TailRemote/HostController.swift	1	1	포트 오류 안내
+macos/Sources/TailRemote/DirectNetworkBonjour.swift	6	4	광고 제한과 네트워크를 쓰지 않는 발행 호출 시험
+macos/Sources/TailRemote/HostController.swift	2	1	포트 오류 안내, 인증된 로컬 상태 응답 연결
 macos/Sources/TailRemote/HostControllerRoutes.swift	2	2	기기 표시와 제품 이름
+macos/Sources/TailRemote/NonModalAlert.swift	3	3	오류 알림에 공통 원격 차단과 원본 확인 결과 표시
 macos/Sources/TailRemote/PeerDiscovery.swift	2	2	기기 표시 대조
 macos/Sources/TailRemote/Platform/PlatformDisplays.swift	3	3	설정과 가상 화면 이름 및 식별값
 macos/Sources/TailRemote/Platform/PlatformTransfer.swift	3	3	클립보드 임시 폴더
@@ -14,13 +15,13 @@ macos/Sources/TailRemote/Server.swift	4	2	테일넷 관문, 로컬 번역 응답
 macos/Sources/TailRemote/ServerDirectAuth.swift	5	4	LAN 관문과 쿠키 읽기, 발급, 만료
 macos/Sources/TailRemote/TSAccess.swift	2	2	테일넷과 로컬 포트
 macos/Sources/TailRemote/UI/AppLanguage.swift	1	1	번역의 제품 이름과 포트
-macos/Sources/TailRemote/UI/HubShareCards.swift	1	1	LAN 자리 표시자
-macos/Sources/TailRemote/UI/HubViewModel.swift	1	0	수동 로그인 항목 등록 제한
-macos/Sources/TailRemote/UI/MainWindow.swift	2	13	설정된 도움말과 원본 실행 경고
+macos/Sources/TailRemote/UI/HubShareCards.swift	25	5	LAN 및 Tailscale 카드 차단 표시와 공유 제어 가림
+macos/Sources/TailRemote/UI/HubViewModel.swift	7	0	로그인 등록 제한의 제품 안내와 원본 오류 처리 유지
+macos/Sources/TailRemote/UI/MainWindow.swift	40	25	상태 공유, 창 띠와 상태 표시, 기기 목록, 업데이트 차단 표시
 macos/Sources/TailRemote/UI/MainWindowComponents.swift	3	2	도움말 링크 표시 조건
 macos/Sources/TailRemote/UI/MainWindowController.swift	1	1	창 제목
 macos/Sources/TailRemote/UI/UITestHarness.swift	2	2	시험 호스트와 테일넷 포트
-macos/Sources/TailRemote/Updater.swift	10	5	빈 업데이트 URL에 자동 및 수동 요청 차단
+macos/Sources/TailRemote/Updater.swift	11	5	빈 업데이트 URL에 요청 차단과 업데이트 설정 상태 제공
 macos/Sources/TailRemote/UpdaterInstall.swift	4	3	안내 URL 인자와 도우미 식별자
 macos/Sources/TailRemote/UpdaterTypes.swift	1	1	업데이트 대상 번들 식별자
 macos/Sources/VirtualDisplay/TVVirtualMonitor.m	4	4	고정 가상 화면 식별값을 호출 인자로 받음
@@ -30,8 +31,10 @@ macos/Tests/HostHTTPServerTests/DirectSameDeviceTests.swift	1	0	원본 서버 �
 macos/Tests/HostHTTPServerTests/DirectShortTokenTests.swift	1	0	원본 서버 동작 선택
 macos/Tests/HostHTTPServerTests/HostHTTPServerTests.swift	4	0	원본 서버 동작 선택
 macos/Tests/HostHTTPServerTests/PeersAuthTests.swift	1	0	원본 서버 동작 선택
+macos/Tests/HostHTTPServerTests/TSAccessTUNTests.swift	1	1	원본의 TUN 오류 화면 시험에 원격 허용 상태를 명시
 macos/Tests/HostHTTPServerTests/TSAccessTests.swift	10	8	포트 및 진단 문구 시험 기대값
 macos/Tests/HostHTTPServerTests/Tailnet/HostHTTPServerServeAvailabilityTests.swift	1	0	원본 서버 동작 선택
 macos/Tests/HostHTTPServerTests/Tailnet/LocalManagementAuthTests.swift	1	0	원본 서버 동작 선택
 macos/Tests/HostHTTPServerTests/Tailnet/TSAccessServeResilienceTests.swift	2	2	새 포트로 Serve 모형 시험
+macos/Tests/HostHTTPServerTests/UI/StatusBadgeAppearanceTests.swift	1	1	원본의 준비 상태 밝기 시험에 원격 허용 상태를 명시
 macos/Tests/HostHTTPServerTests/UpdaterMenuTests.swift	5	2	시험 전용 업데이트 URL

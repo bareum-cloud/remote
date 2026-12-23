@@ -630,6 +630,12 @@ final class HubViewModel {
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
+        let status = BareumStatusMonitor.shared.current // Bareum
+        if enabled, let reason = status.loginDisabledText(korean: AppLanguage.shared.resolvedCode == "ko") { // Bareum
+            serviceHooks.presentError("launch-at-login-disabled", BareumIdentity.productName, reason, "Launch at Login", reason, reason) // Bareum
+            refreshLocal() // Bareum
+            return // Bareum
+        } // Bareum
         Task { [weak self] in
             guard let self else { return }
             var caught: Error?
