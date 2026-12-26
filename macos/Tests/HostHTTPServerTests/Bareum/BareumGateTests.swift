@@ -62,20 +62,20 @@ final class BareumGateTests: XCTestCase {
 
     private func request(
         _ method: String, _ path: String, lane: Lane, authenticated: Bool = true,
-        authority: String? = nil, extraHeaders: [String] = [], body: String = ""
+        authority: String? = nil, includeOrigin: Bool = true, extraHeaders: [String] = [], body: String = ""
     ) throws -> WireResponse {
         let port = lane == .lan ? lanPort : localPort
         let host = authority ?? (lane == .tailnet ? proxyHost : "127.0.0.1:\(port)")
         let origin = (lane == .tailnet ? "https://" : "http://") + host
         var headers = ["Host: \(host)", "Content-Length: \(body.utf8.count)"]
-        if !extraHeaders.contains(where: { $0.hasPrefix("Origin:") }) { headers.append("Origin: \(origin)") }
+        if includeOrigin && !extraHeaders.contains(where: { $0.hasPrefix("Origin:") }) { headers.append("Origin: \(origin)") }
         if !extraHeaders.contains(where: { $0.lowercased().hasPrefix("connection:") }) {
             headers.append("Connection: close")
         }
         if lane == .tailnet && !extraHeaders.contains(where: { $0.lowercased().hasPrefix("x-forwarded-for:") }) {
             headers.append("X-Forwarded-For: 192.0.2.10")
         }
-        if lane == .lan && !extraHeaders.contains(where: { $0.lowercased().hasPrefix("cookie:") }) {
+        if authenticated && lane == .lan && !extraHeaders.contains(where: { $0.lowercased().hasPrefix("cookie:") }) {
             headers.append("Cookie: \(BareumIdentity.lanCookieName)=\(fixtureCode)")
         }
         if authenticated { headers.append("\(LocalKeyStore.headerName): \(server.localKey)") }
@@ -371,6 +371,86 @@ final class BareumGateTests: XCTestCase {
         }
         await server.markRemoteUnavailable()
         XCTAssertEqual(try request("GET", "/", lane: .tailnet).status, 503)
+    }
+
+    func testUnsignedPathVariantsNeverReachTheHandler() async throws {
+        verifiedProxy.withLock { $0 = true }
+        await prepare(fixtureCode)
+        // URL 로 바꾸면 점 경로가 서버에 닿기 전에 사라질 수 있어 요청 줄에 그대로 쓴다.
+        let variants = [("/%61pi/status", 401), ("//api/status", 403), ("/api//status", 403),
+                        ("/api/x/../status", 403), ("/api/./status", 403), ("/i18n/../api/status", 404),
+                        ("/API/status", 403), ("/api/Status", 403)]
+        for lane in [Lane.lan, .tailnet] {
+            for (path, expected) in variants {
+                let reply = try request("GET", path, lane: lane, authenticated: false)
+                XCTAssertEqual(reply.status, expected, "\(lane) \(path)")
+                XCTAssertNil(reply.headers["set-cookie"])
+            }
+        }
+        XCTAssertEqual(handlerCalls.withLock { $0 }, 0)
+    }
+
+    func testMutationsRequireMatchingOriginEvenWhenSignedIn() async throws {
+        await prepare(fixtureCode)
+        for lane in [Lane.local, .lan, .tailnet] {
+            verifiedProxy.withLock { $0 = lane == .tailnet }
+            var headers: [String] = []
+            var actions = [("POST", "/api/direct")]
+            if lane != .local {
+                let login = try request("GET", "/t/" + fixtureCode, lane: lane, authenticated: false)
+                let pair = try XCTUnwrap(login.headers["set-cookie"]).components(separatedBy: ";")[0]
+                headers = ["Cookie: " + pair]
+                actions = [("POST", "/api/offer"), ("POST", "/api/clipboard"),
+                           ("POST", "/api/files/upload"), ("DELETE", "/api/sessions/fixture")]
+                if lane == .tailnet { actions.append(("POST", "/api/control-state")) }
+                let auth = try request("POST", "/api/auth", lane: lane, authenticated: false,
+                                       includeOrigin: false, body: "{\"token\":\"\(fixtureCode)\"}")
+                XCTAssertEqual(auth.status, 403)
+                XCTAssertNil(auth.headers["set-cookie"])
+            }
+            for (method, path) in actions {
+                for origin in [[], ["Origin: https://other.example"]] {
+                    let reply = try request(method, path, lane: lane, authenticated: lane == .local,
+                                            includeOrigin: false, extraHeaders: headers + origin)
+                    XCTAssertEqual(reply.status, 403, "\(lane) \(method) \(path) \(origin)")
+                }
+                let accepted = try request(method, path, lane: lane, authenticated: lane == .local, extraHeaders: headers)
+                XCTAssertEqual(accepted.status, 200, "\(lane) \(method) \(path)")
+            }
+        }
+    }
+
+    func testLoginLimitsUseThePeerAndIgnoreClientForwardingHeaders() async throws {
+        verifiedProxy.withLock { $0 = true }
+        await prepare(fixtureCode)
+        for lane in [Lane.lan, .tailnet] {
+            func login(_ value: String, claimed: Int, peer: Int = 10) throws -> WireResponse {
+                // 테일넷에서는 프록시가 끝에 붙인 주소만 기기를 가리킨다.
+                let forwarded = "192.0.2.\(claimed)" + (lane == .tailnet ? ", 192.0.2.\(peer)" : "")
+                return try request("POST", "/api/auth", lane: lane, authenticated: false,
+                                   extraHeaders: ["X-Forwarded-For: " + forwarded], body: "{\"token\":\"\(value)\"}")
+            }
+            for i in 1...5 { XCTAssertEqual(try login("wrong", claimed: i).status, 401, "\(lane)") }
+            XCTAssertEqual(try login(fixtureCode, claimed: 6).status, 429, "\(lane)")
+            if lane == .tailnet {
+                XCTAssertEqual(try login(fixtureCode, claimed: 6, peer: 11).status, 200)
+                XCTAssertEqual(try login(fixtureCode, claimed: 6).status, 429)
+            }
+        }
+    }
+
+    func testFourthLinkLoginIsLimitedOnBothLanes() async throws {
+        verifiedProxy.withLock { $0 = true }
+        await prepare(fixtureCode)
+        for lane in [Lane.lan, .tailnet] {
+            for path in ["/t/wrong", "/?token=wrong", "/T/wrong"] {
+                XCTAssertEqual(try request("GET", path, lane: lane, authenticated: false).status, 401, "\(lane)")
+            }
+            let limited = try request("GET", "/t/" + fixtureCode, lane: lane, authenticated: false)
+            XCTAssertEqual(limited.status, 429, "\(lane)")
+            XCTAssertTrue((1...60).contains(Int(limited.headers["retry-after"] ?? "") ?? 0))
+            XCTAssertNil(limited.headers["set-cookie"])
+        }
     }
 
     func testThrottleAndOrigin() async throws {

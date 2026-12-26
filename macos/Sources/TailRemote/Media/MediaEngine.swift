@@ -40,6 +40,9 @@ final class MediaEngine {
     private var captureRestartTask: Task<Void, Never>?
     var onAllSessionsClosed: (() -> Void)?
     var onSessionCountChanged: ((Int) -> Void)?
+    #if !TAILREMOTE_RELEASE_APP
+    var skipCaptureForTesting = false
+    #endif
 
     deinit {
         if let observer = screenWakeObserver {
@@ -273,6 +276,9 @@ final class MediaEngine {
                 fixedBenchmarkBitrateBps: fixedRateBps
             )
             let result = try await transport.negotiateOffer(options) { limits in
+                #if !TAILREMOTE_RELEASE_APP
+                if self.skipCaptureForTesting { return }
+                #endif
                 session.startPreparing(displayID: displayID, fps: fps, limits: limits, maxSize: maxCaptureSize, showCursor: showCursor)
             }
             guard sessions[id] != nil else { throw MediaError("Session closed.") }

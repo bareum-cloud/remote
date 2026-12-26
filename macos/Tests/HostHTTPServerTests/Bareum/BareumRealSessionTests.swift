@@ -12,6 +12,8 @@ final class BareumRealSessionTests: XCTestCase {
     private var monitor: BareumStatusMonitor!
     private var access: BareumAccess!
     private var task: Task<Void, Error>!
+    private let viewerIP = "192.0.2.10"
+    private let home = URL(string: "https://host.home.example:7453")!
 
     private let sdp = [
         "v=0", "o=- 123456789 2 IN IP4 127.0.0.1", "s=-", "t=0 0", "a=group:BUNDLE 0 1",
@@ -31,7 +33,8 @@ final class BareumRealSessionTests: XCTestCase {
         controller.directConfig = DirectNetworkConfig(enabled: true, port: 0)
         host = controller
         let instance = HostHTTPServer(webRoot: dir, port: 0, handler: { await controller.handle($0) },
-                                      createUpload: { _, _, _, _, _, _ in throw PlatformError("fixture") }, downloadLookup: { _ in nil })
+                                      createUpload: { _, _, _, _, _, _ in throw PlatformError("fixture") }, downloadLookup: { _ in nil },
+                                      tailscaleProxyVerifier: { ip, _, _ in TailscaleProxyPeer.isLoopbackIP(ip) })
         server = instance
         monitor = BareumStatusMonitor()
         access = BareumAccess(host: controller, gate: instance.bareum, url: dir.appendingPathComponent("settings.json"), monitor: monitor)
@@ -44,6 +47,7 @@ final class BareumRealSessionTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        host.media.endViewers(address: viewerIP)
         host.media.endDirectViewers()
         await server.stop()
         _ = await task?.result
@@ -120,6 +124,95 @@ final class BareumRealSessionTests: XCTestCase {
         XCTAssertTrue(rotated)
         for _ in 0..<100 where host.media.sessionCount != 0 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(host.media.sessionCount, 0)
+    }
+
+    // 테일넷 정보는 메모리에서만 제공한다. 상대 URL 이 없어 제어 방향을 묻는 통신도 없다.
+    private func startOpenTailnet() async throws {
+        host.directConfig.enabled = false
+        host.media.skipCaptureForTesting = true
+        let viewer = try XCTUnwrap(TSAccess.Node(dictionary: [
+            "ID": "fixture", "DNSName": "", "OS": "iOS", "Online": true, "TailscaleIPs": [viewerIP]
+        ]))
+        host.access = TSAccess(url: home, addresses: ["127.0.0.1"], peers: [viewer])
+        serve()
+        _ = try await access.start(server)
+        access.tailnetConnected(home)
+        await server.setRemoteURL(home)
+        try access.setRequired(false)
+    }
+
+    private func offerWithoutCookie(at url: URL) async throws -> WireResponse {
+        let bound = await server.listeningPort
+        let port = try XCTUnwrap(bound)
+        let body = try offerBody()
+        let authority = try XCTUnwrap(url.host) + ":" + String(try XCTUnwrap(url.port))
+        return try await Task.detached { [viewerIP] in
+            let client = try TCPClient(port: port)
+            try client.write("POST /api/offer HTTP/1.1\r\nHost: \(authority)\r\nOrigin: \(url.absoluteString)\r\n" +
+                             "X-Forwarded-For: \(viewerIP)\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n")
+            try client.write(body)
+            return try client.response()
+        }.value
+    }
+
+    private func openTailnetSession() async throws {
+        try await startOpenTailnet()
+        let reply = try await offerWithoutCookie(at: home)
+        XCTAssertEqual(reply.status, 200)
+        let id = try XCTUnwrap(reply.json["sessionID"] as? String)
+        XCTAssertEqual(server.bareum.sessions.map(\.id), [id])
+        XCTAssertEqual(host.media.sessionAccess(sessionID: id, callerIP: viewerIP, direct: false), .allowed)
+        XCTAssertEqual(host.media.sessionCount, 1)
+    }
+
+    private func assertTailnetSessionClosed(at url: URL) async throws {
+        XCTAssertTrue(server.bareum.sessions.isEmpty)
+        XCTAssertEqual(host.media.sessionCount, 0)
+        let reply = try await offerWithoutCookie(at: url)
+        XCTAssertEqual(reply.status, 401)
+        XCTAssertTrue(reply.json["authRequired"] as? Bool == true)
+    }
+
+    func testRotationDuringMediaAnswerClosesThePendingSession() async throws {
+        try await startOpenTailnet()
+        let rotated = expectation(description: "협상 중 코드 변경")
+        let access = try XCTUnwrap(self.access)
+        let gate = server.bareum
+        let previous = host.media.onSessionCountChanged
+        defer { host.media.onSessionCountChanged = previous }
+        // MediaEngine 이 세션을 만들었지만 관문에는 아직 등록하지 않은 순간에 바꾼다.
+        host.media.onSessionCountChanged = { count in
+            previous?(count)
+            guard count == 1 else { return }
+            XCTAssertTrue(gate.sessions.isEmpty)
+            access.rotate { success in
+                XCTAssertTrue(success)
+                rotated.fulfill()
+            }
+        }
+        let reply = try await offerWithoutCookie(at: home)
+        await fulfillment(of: [rotated], timeout: 3)
+        XCTAssertEqual(reply.status, 503)
+        XCTAssertEqual(reply.headers["retry-after"], "1")
+        XCTAssertNil(reply.json["sessionID"])
+        XCTAssertTrue(server.bareum.sessions.isEmpty)
+        XCTAssertEqual(host.media.sessionCount, 0)
+    }
+
+    func testRequiringCodeClosesOpenTailnetSession() async throws {
+        try await openTailnetSession()
+        try access.setRequired(true)
+        try await assertTailnetSessionClosed(at: home)
+    }
+
+    func testSwitchingTailnetsClosesOpenTailnetSession() async throws {
+        try await openTailnetSession()
+        access.tailnetConnected(home)
+        XCTAssertEqual(host.media.sessionCount, 1)
+        let office = try XCTUnwrap(URL(string: "https://host.office.example:7453"))
+        access.tailnetConnected(office)
+        await server.setRemoteURL(office)
+        try await assertTailnetSessionClosed(at: office)
     }
 
     // MARK: 종료할 때와 다시 켤 때의 게시
