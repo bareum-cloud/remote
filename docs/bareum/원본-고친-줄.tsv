@@ -6,7 +6,7 @@ macos/Sources/TailRemote/DirectNetwork.swift	9	12	LAN 기본 포트와 설정 �
 macos/Sources/TailRemote/DirectNetworkBonjour.swift	6	4	광고 차단을 테일넷 게시와 분리
 macos/Sources/TailRemote/HostController.swift	9	5	처리 직전 접속 확인, 설정 대기열의 저장 우선 처리, 메모리 갱신과 LAN 오류 분리, 로컬 조회 및 맞조작 응답
 macos/Sources/TailRemote/HostControllerRoutes.swift	4	3	상태에 제품과 입력 기능 표시, LAN 세션 코드 확인
-macos/Sources/TailRemote/Media/MediaEngine.swift	1	0	세션 교체 통지 뒤 닫는 호출만 추가
+macos/Sources/TailRemote/Media/MediaEngine.swift	7	0	세션 교체 통지 뒤 닫는 호출 한 줄과, 배포본에 들어가지 않는 시험용 캡처 건너뛰기 여섯 줄
 macos/Sources/TailRemote/NonModalAlert.swift	3	3	오류 알림에 공통 원격 차단과 원본 확인 결과 표시
 macos/Sources/TailRemote/PeerDiscovery.swift	4	4	기기 표시 대조, 이름 없는 응답 시험과 맞조작 판정 연결
 macos/Sources/TailRemote/Platform/PlatformDisplays.swift	3	3	설정과 가상 화면 이름 및 식별값
