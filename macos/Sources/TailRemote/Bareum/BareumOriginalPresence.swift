@@ -16,7 +16,7 @@ struct BareumOriginalPresence: Codable, Equatable {
 
     enum Failure: String, Codable {
         case notChecked, daemonPathUnexpected, daemonLookupFailed
-        case tailscaleMissing, tailscaleUnavailable, serveQueryFailed, serveResponseInvalid, hostQueryFailed
+        case tailscaleMissing, tailscaleUnavailable, serveQueryFailed, serveResponseInvalid
 
         func message(korean: Bool) -> String {
             let text: (String, String)
@@ -28,7 +28,6 @@ struct BareumOriginalPresence: Codable, Equatable {
             case .tailscaleUnavailable: text = ("Tailscale 명령 확인 실패", "Tailscale executable unavailable")
             case .serveQueryFailed: text = ("Serve 조회 실패", "Serve query failed")
             case .serveResponseInvalid: text = ("Serve 응답 해석 실패", "Could not interpret Serve response")
-            case .hostQueryFailed: text = ("실행 중인 앱의 상태 조회 실패", "Could not read status from the running host")
             }
             return korean ? text.0 : text.1
         }
@@ -142,22 +141,29 @@ struct BareumOriginalPresence: Codable, Equatable {
     }
 
     func message(korean: Bool) -> String? {
-        let items = [(app, korean ? "원본 앱" : "original app"),
-                     (daemon, korean ? "데몬 소켓" : "daemon socket"),
-                     (serve, korean ? "Serve 항목" : "Serve route")]
-        let present = items.filter { $0.0 == .present }.map(\.1).joined(separator: ", ")
-        let unknown = items.filter { $0.0 == .unknown }.map(\.1).joined(separator: ", ")
-        guard hasPresence || hasUnknown || serveFailure == .tailscaleMissing else { return nil }
-        var lines = [String]()
-        if !present.isEmpty { lines.append(korean ? "원본 실행 항목이 있습니다. \(present)" : "Original running: \(present).") }
-        if !unknown.isEmpty { lines.append(korean ? "확인하지 못함: \(unknown)" : "Could not verify: \(unknown).") }
-        if serveFailure == .tailscaleMissing { lines.append(Failure.tailscaleMissing.message(korean: korean)) }
-        if hasUnknown {
-            let reasons = [daemonFailure, serveFailure].compactMap { $0 }.filter { $0 != .tailscaleMissing }
-            lines.append((reasons.isEmpty ? [Failure.notChecked] : reasons)
-                .map { $0.message(korean: korean) }.joined(separator: ", "))
+        guard hasPresence || hasUnknown else { return nil }
+        let daemonName = korean ? "데몬 소켓" : "daemon socket"
+        let serveName = korean ? "Tailscale Serve의 게시 경로" : "Tailscale Serve route"
+        var details = [String]()
+        if app == .present { details.append(korean ? "함께 실행 중입니다." : "Also running.") }
+        let remaining = [(daemon, daemonName), (serve, serveName)].filter { $0.0 == .present }.map(\.1)
+        if !remaining.isEmpty {
+            let list = remaining.joined(separator: ", ")
+            details.append(korean ? "감지된 항목: \(list)." : "Detected: \(list).")
         }
-        if hasPresence || hasUnknown { lines.append(korean ? "원본은 이 앱의 접속 코드를 묻지 않습니다." : "The original does not ask for this app’s access code.") }
-        return lines.joined(separator: "\n")
+        let unknown = [(app, korean ? "앱" : "app"), (daemon, daemonName), (serve, serveName)]
+            .filter { $0.0 == .unknown }.map(\.1).joined(separator: ", ")
+        if !unknown.isEmpty {
+            let reasons = [daemonFailure, serveFailure].compactMap { $0 }
+            let reason = (reasons.isEmpty ? [Failure.notChecked] : reasons)
+                .map { $0.message(korean: korean) }.joined(separator: ", ")
+            details.append(korean ? "확인하지 못함: \(unknown) (\(reason))." : "Could not verify: \(unknown) (\(reason)).")
+        }
+        if hasPresence {
+            details.append(korean
+                ? "LAN은 자체 코드가 필요하고 Tailscale은 코드 없이 열립니다."
+                : "LAN requires its own code. Tailscale access opens without a code.")
+        }
+        return BareumIdentity.originalProductName + ": " + details.joined(separator: " ")
     }
 }

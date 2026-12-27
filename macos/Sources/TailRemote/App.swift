@@ -369,6 +369,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !BareumStatusMonitor.shared.current.remoteBlocked { // Bareum
             let title = host.access == nil ? AppLanguage.t("menu.local") : AppLanguage.t("menu.connected", ["count": "\(host.media.sessionCount)"]) // Bareum
             menu.addItem(withTitle: BareumStatusMonitor.shared.current.withMode(title, surface: .menuList, korean: AppLanguage.shared.resolvedCode == "ko"), action: nil, keyEquivalent: "") // Bareum
+            let korean = AppLanguage.shared.resolvedCode == "ko" // Bareum
+            if let presence = BareumStatusMonitor.shared.current.original.message(korean: korean) { // Bareum
+                menu.addItem(withTitle: presence, action: nil, keyEquivalent: "") // Bareum
+            } // Bareum
             menu.addItem(.separator()) // Bareum
         } // Bareum
         for item in makePeerItems() {

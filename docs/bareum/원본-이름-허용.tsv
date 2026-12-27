@@ -1,4 +1,5 @@
 분류	파일	값	건수	까닭
+app-name	macos/Sources/TailRemote/Bareum/BareumIdentity.swift	"TailRemote"	1	함께 실행되는 TailRemote의 이름과 접속 안내를 창과 메뉴 및 상태에 표시
 shared	macos/Sources/TailRemote/App.swift	com.reddawn.tailremote.path-monitor	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
 shared	macos/Sources/TailRemote/Bareum/BareumIdentity.swift	17581	1	번역 치환, 원본 감지, LAN 포트 거절에 쓰는 한 곳
 shared	macos/Sources/TailRemote/Bareum/BareumIdentity.swift	7443	1	번역 치환, 원본 감지, LAN 포트 거절에 쓰는 한 곳

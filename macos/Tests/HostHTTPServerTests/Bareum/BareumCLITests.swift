@@ -1,117 +1,259 @@
+import ServiceManagement
 import XCTest
 @testable import TailRemote
 
+@MainActor
 final class BareumCLITests: XCTestCase {
-    @MainActor
-    func testCommandTableHasNoRemoteAvailabilityOutput() throws {
-        let cases: [[String]: Int32] = [
-            ["start"]: 0, ["stop"]: 0, ["url"]: 1, ["status"]: 0, ["update"]: 1,
-            ["display"]: 1, ["display", "add"]: 0, ["display", "remove"]: 0,
-            ["direct"]: 1, ["direct", "on"]: 1, ["direct", "off"]: 0, ["direct", "rotate-token"]: 0,
-            ["unpublish"]: 0, ["login-off"]: 0, ["wake"]: 1, ["help"]: 0, ["--help"]: 0, ["-h"]: 0,
+    private var cli = TailRemoteCLI()
+    private let sample = "A3K9M7"
+    private let address = "https://host.example:7453"
+    private let lan = "http://192.0.2.10:7454"
+    private let absent = BareumOriginalPresence(app: .absent, daemon: .absent, serve: .absent)
+    private var output = [String]()
+    private var errors = [String]()
+    private var paths = [String]()
+    private var gate = BareumStatus(server: .listening, remoteBlocked: false)
+    private var details: TailRemoteCLI.LocalRequestResult = .notRunning
+
+    private func prepare(enabled: Bool = true, local: Bool = true, url: String? = nil) throws {
+        gate.original = absent
+        let body: [String: Any] = [
+            "name": "Desk", "url": url ?? address, "update": ["current": "1.2.1"], "localSettings": local,
+            "screenRecording": true, "accessibility": true, "codecs": ["h264"],
+            "displays": [["id": "fixture", "name": "Panel", "width": 800, "height": 600, "isVirtual": true]],
+            "connections": 2, "launchAtLogin": true,
+            "direct": ["enabled": enabled, "listening": enabled, "port": 7454, "token": sample,
+                       "urls": [lan + "/t/" + sample, "http://198.51.100.10:7454/t/" + sample]]
         ]
-        let paths = BareumCLICommand.paths
-        XCTAssertEqual(Set(paths), Set(cases.keys), "명령표의 모든 갈래에 시험이 필요합니다.")
-        XCTAssertEqual(paths.count, Set(paths).count)
-
-        let presence = BareumOriginalPresence(app: .absent, daemon: .absent, serve: .absent)
-        let listening = BareumStatus(server: .listening, original: presence)
-        let status = try JSONEncoder().encode(listening)
-        let oldStatus = Data(#"{"url":"https://host.example","displays":[{"id":"fixture","isVirtual":true}]}"#.utf8)
-        let enabledLAN = Data(#"{"enabled":true,"port":7454,"urls":["http://192.0.2.10:7454/"]}"#.utf8)
-        let disabledLAN = Data(#"{"enabled":false}"#.utf8)
-
-        for running in [true, false] {
-            for path in paths {
-                let expected = try XCTUnwrap(cases[path], "새 명령 경로: \(path)")
-                XCTAssertTrue(TailRemoteCLI.shouldHandle(["bareum-remote"] + path))
-                var cli = TailRemoteCLI()
-                var output = [String]()
-                var directBody: Data?
-                var saved: DirectNetworkConfig?
-                var launches = 0
-                cli.isRunning = { running || launches > 0 }
-                cli.startupError = { nil }
-                cli.read = { BareumStatus(original: presence) }
-                cli.launch = { launches += 1; return 0 }
-                cli.launchWait = .zero
-                cli.stopHost = { running }
-                cli.unpublish = { XCTAssertFalse(running); return .removed }
-                cli.loginOff = { emit in BareumLoginItem.turnOff(status: { .notRegistered }, unregister: { XCTFail() }, emit: emit) }
-                cli.loadDirect = { DirectNetworkConfig(enabled: true, port: 7454, token: "") }
-                cli.saveDirect = { saved = $0 }
-                cli.emit = { line, _ in output.append(line) }
-                cli.request = { method, route, body, _ in
-                    switch (method, route) {
-                    case ("GET", BareumStatus.path): return .response(200, status)
-                    case ("GET", "/api/status"): return .response(200, oldStatus)
-                    case ("POST", "/api/displays"), ("DELETE", "/api/displays/fixture"):
-                        return .response(200, Data("{}".utf8))
-                    case ("POST", "/api/direct"):
-                        directBody = body
-                        return running ? .response(200, path.last == "off" ? disabledLAN : enabledLAN) : .notRunning
-                    default:
-                        XCTFail("예상하지 않은 요청: \(method) \(route)")
-                        return .notRunning
-                    }
-                }
-                let code = cli.execute(path)
-                XCTAssertEqual(code, (!running && path == ["status"]) || (running && path == ["unpublish"]) ? 1 : (!running && path == ["direct","on"] ? 0 : expected), "\(path), 실행 중: \(running)")
-                XCTAssertEqual(launches, !running && path == ["start"] ? 1 : 0)
-                XCTAssertFalse(output.isEmpty, "\(path)")
-                let message = output.joined(separator: "\n")
-                XCTAssertNil(message.range(of: #"준비됨|활성|\b(?:ready|active|enabled|connecting)\b|\bURLs?:|https?://"#,
-                                           options: [.regularExpression, .caseInsensitive]), "\(path)")
-                if path == ["direct", "rotate-token"] {
-                    XCTAssertEqual(directBody.map { String(decoding: $0, as: UTF8.self) }, #"{"rotateToken":true}"#)
-                    XCTAssertTrue(message.contains("LAN setting is on."))
-                    if !running { XCTAssertEqual(saved?.enabled, true) }
-                }
-                if ["--help", "-h", "help"].contains(path[0]) {
-                    XCTAssertTrue(message.contains("quit it from its own menu"))
-                }
-            }
-        }
-    }
-
-    @MainActor
-    func testStartAndStatusFailAndShowServerErrorWhenAppCannotReply() {
-        for command in ["start", "status"] {
-            for failure in [nil, "Fixture port unavailable"] {
-                var cli = TailRemoteCLI()
-                var output = [String]()
-                cli.isRunning = { true }
-                cli.startupError = { failure }
-                cli.read = { XCTFail("실행 중인 앱은 직접 조회하지 않습니다."); return BareumStatus() }
-                cli.launch = { XCTFail("실행 중인 앱을 다시 열지 않습니다."); return 1 }
-                cli.request = { _, _, _, _ in .notRunning }
-                cli.emit = { line, _ in output.append(line) }
-                XCTAssertNotEqual(cli.execute([command]), 0)
-                let message = output.joined(separator: "\n")
-                if let failure {
-                    XCTAssertTrue(message.hasPrefix("Server error: \(failure)\nRemote blocked"))
-                } else {
-                    XCTAssertTrue(message.contains("Could not read status from the running host."))
-                    XCTAssertTrue(message.contains("Remote blocked"))
-                }
-            }
-        }
-    }
-
-    @MainActor
-    func testNewLaunchWithoutAnAnswerFails() {
-        var cli = TailRemoteCLI()
-        var launched = false
-        var output = [String]()
-        cli.isRunning = { launched }
+        details = .response(200, try JSONSerialization.data(withJSONObject: body))
+        cli.bareum.root = false
+        cli.bareum.loginStatus = { .notRegistered }
+        cli.isRunning = { true }
         cli.startupError = { nil }
-        cli.launch = { launched = true; return 0 }
+        cli.launch = { XCTFail(); return 1 }
+        cli.read = { [absent] in BareumStatus(original: absent) }
+        cli.loadDirect = { XCTFail(); return DirectNetworkConfig() }
+        cli.discoverPeers = { ([], nil) }
+        cli.request = { [unowned self] method, path, body, _ in
+            XCTAssertEqual(method, "GET")
+            XCTAssertNil(body)
+            paths.append(path)
+            if path == BareumStatus.path { return .response(200, try? JSONEncoder().encode(gate)) }
+            XCTAssertEqual(path, "/api/status")
+            return details
+        }
+        cli.emit = { [unowned self] line, stream in
+            if stream == stdout { output.append(line) } else { errors.append(line) }
+        }
+    }
+
+    private func labels(_ lines: [String]) -> [String] {
+        lines.filter { !$0.hasPrefix(" ") }.map { String($0.prefix(while: { $0 != ":" })) }
+    }
+
+    func testStatusUsesTailRemoteOrderAndWritesLocalAccessDetailsLast() throws {
+        try prepare()
+        gate.original.app = .present
+        XCTAssertEqual(cli.execute(["status"]), 0)
+        XCTAssertEqual(labels(output), ["Device", "Version", "Host", "Status", "URL", "Direct", "Displays",
+                                        "Sessions", "Peers", "TailRemote", "Access code", "Launch at Login"])
+        XCTAssertTrue(output.contains("URL:      " + address))
+        XCTAssertTrue(output.contains("  - " + lan + "/t/" + sample))
+        XCTAssertTrue(output.contains("  - http://198.51.100.10:7454/t/" + sample))
+        XCTAssertTrue(output.contains("Access code: " + sample))
+        XCTAssertTrue(output.contains("Launch at Login: on"))
+        XCTAssertTrue(output.contains { $0.contains("LAN requires its own code. Tailscale access opens without a code.") })
+        XCTAssertTrue(errors.isEmpty)
+    }
+
+    func testStatusStillShowsTailnetAndCodeWithLANOff() throws {
+        try prepare(enabled: false)
+        XCTAssertEqual(cli.execute(["status"]), 0)
+        XCTAssertTrue(output.contains("Direct:   disabled"))
+        XCTAssertTrue(output.contains("URL:      " + address))
+        XCTAssertTrue(output.contains("Access code: " + sample))
+        XCTAssertFalse(output.joined().contains(lan))
+        XCTAssertFalse(labels(output).contains("TailRemote"))
+        XCTAssertTrue(errors.isEmpty)
+    }
+
+    func testStatusFailsClosedWithoutLocalAuthenticationAndDoesNotEchoErrors() throws {
+        try prepare(local: false)
+        for reply in [details, .response(403, Data(sample.utf8)), .transportError(sample),
+                      .response(200, Data("{}".utf8)), .notRunning] {
+            details = reply
+            errors = []
+            XCTAssertEqual(cli.execute(["status"]), 1)
+            XCTAssertEqual(errors.first, "Status:   Not running")
+            XCTAssertFalse((output + errors).joined().contains(sample))
+        }
+    }
+
+    func testStatusDoesNotEchoCodeInErrorFields() throws {
+        try prepare()
+        let body: [String: Any] = ["localSettings": true, "lastSessionError": lan + "/t/" + sample,
+                                   "displayError": sample, "networkError": sample, "direct": ["token": sample]]
+        details = .response(200, try JSONSerialization.data(withJSONObject: body))
+        XCTAssertEqual(cli.execute(["status"]), 0)
+        XCTAssertTrue(output.contains("Access code: " + sample))
+        XCTAssertFalse((output.filter { !$0.hasPrefix("Access code: ") } + errors).joined().contains(sample))
+    }
+
+    func testStatusDoesNotDiscloseCodeWhenAccessIsBlocked() throws {
+        try prepare()
+        for review in [true, false] {
+            output = []
+            gate.needsReview = review
+            gate.remoteBlocked = !review
+            XCTAssertEqual(cli.execute(["status"]), 0)
+            XCTAssertTrue(output.contains("Status:   Action required"))
+            XCTAssertFalse((output + errors).joined().contains(sample))
+        }
+    }
+
+    func testStatusAndDirectRepliesRequireLocalKeyEvenWithRootEnvironmentOverride() throws {
+        for path in [BareumStatus.path, "/api/status", "/api/direct"] {
+            var request = URLRequest(url: try XCTUnwrap(URL(string: TSAccess.localURL.absoluteString + path)))
+            XCTAssertFalse(BareumCLI.authorize(&request, key: nil))
+            let key = LocalKeyStore.generateKey()
+            XCTAssertTrue(BareumCLI.authorize(&request, key: key))
+            XCTAssertEqual(request.value(forHTTPHeaderField: LocalKeyStore.headerName), key)
+            XCTAssertFalse(BareumCLI.authorize(&request, key: key, root: true))
+            XCTAssertNil(BareumCLI.session(for: path).configuration.urlCache)
+            XCTAssertNil(BareumCLI.session(for: path).configuration.urlCredentialStorage)
+        }
+    }
+
+    func testRootCannotReachCredentialCommands() throws {
+        try prepare()
+        cli.bareum.root = true
+        cli.isRunning = { XCTFail(); return true }
+        for args in [["status"], ["start"], ["direct", "on"], ["direct", "rotate-token"]] {
+            XCTAssertEqual(cli.execute(args), 1)
+        }
+        XCTAssertTrue(paths.isEmpty && output.isEmpty)
+        XCTAssertTrue(errors.allSatisfy { $0.contains("root") && !$0.contains(sample) })
+    }
+
+    func testStartWaitsForURLThenUsesStatusFormatWithoutPeers() throws {
+        try prepare(url: "")
+        let starting = details
+        try prepare()
+        let ready = details
+        var replies = [TailRemoteCLI.LocalRequestResult.notRunning, starting, ready]
+        var launches = 0
+        cli.isRunning = { false }
+        cli.launch = { launches += 1; return 0 }
+        cli.request = { _, path, _, _ in
+            XCTAssertEqual(path, "/api/status")
+            return replies.isEmpty ? .notRunning : replies.removeFirst()
+        }
+        XCTAssertEqual(cli.execute(["start", "--headless"]), 0)
+        XCTAssertEqual(launches, 1)
+        XCTAssertTrue(replies.isEmpty)
+        XCTAssertEqual(labels(output), ["Device", "Version", "Host", "Status", "URL", "Direct", "Displays", "Sessions"])
+        XCTAssertTrue(output.contains("URL:      " + address))
+    }
+
+    func testStartTimeoutAndURLKeepTailRemoteExitValues() throws {
+        try prepare()
+        XCTAssertEqual(cli.execute(["url"]), 0)
+        XCTAssertEqual(output, [address])
+        output = []
+        try prepare(url: "")
+        XCTAssertEqual(cli.execute(["url"]), 1)
+        XCTAssertEqual(errors.last, "Error: Tailscale HTTPS URL is not ready yet.")
+        cli.isRunning = { false }
+        cli.launch = { 0 }
         cli.launchWait = .zero
-        cli.request = { _, _, _, _ in .response(200, Data()) }
-        cli.emit = { line, _ in output.append(line) }
-        XCTAssertNotEqual(cli.execute(["start", "--headless"]), 0)
-        XCTAssertTrue(launched)
-        XCTAssertTrue(output.joined().contains("Could not read status from the running host."))
+        details = .notRunning
+        XCTAssertEqual(cli.execute(["start"]), 1)
+        XCTAssertTrue(errors.last?.hasPrefix("Error: Timed out waiting for Bareum Remote host") == true)
+    }
+
+    func testManagementArgumentsOutputsAndExitValues() throws {
+        try prepare()
+        let reply = details
+        var requests = [String]()
+        cli.request = { method, path, body, _ in
+            requests.append(method + " " + path)
+            switch (method, path) {
+            case ("GET", "/api/status"): return reply
+            case ("POST", "/api/displays"):
+                XCTAssertEqual(body, Data(#"{"width":800,"height":600,"hiDPI":true}"#.utf8))
+                return .response(200, Data("{}".utf8))
+            case ("DELETE", "/api/displays/fixture"): return .response(200, nil)
+            case ("POST", "/api/direct"):
+                let text = body.map { String(decoding: $0, as: UTF8.self) }
+                XCTAssertTrue([#"{"enabled":true,"port":5000}"#, #"{"enabled":false}"#, #"{"rotateToken":true}"#].contains(text ?? ""))
+                let enabled = text != #"{"enabled":false}"#
+                return .response(200, Data(#"{"enabled":\#(enabled),"port":5000,"urls":["http://192.0.2.10:5000/t/A3K9M7"]}"#.utf8))
+            default: XCTFail(path); return .notRunning
+            }
+        }
+        cli.stopHost = { true }
+        let cases: [([String], Int32, String)] = [
+            (["stop"], 0, "Stopped Bareum Remote."),
+            (["display"], 1, "Error: Usage: bareum-remote display add --width W --height H [--hidpi] | remove"),
+            (["display", "add", "--width", "800", "--height", "600", "--hidpi"], 0, "Display:  800x600 (800x600 px)"),
+            (["display", "remove"], 0, "Display:  removed"),
+            (["direct"], 1, "Error: Usage: bareum-remote direct on [--port N] | off | rotate-token"),
+            (["direct", "on", "--port", "5000"], 0, "Direct:   enabled (port 5000)"),
+            (["direct", "off"], 0, "Direct:   disabled (port 5000)"),
+            (["direct", "rotate-token"], 0, "Direct:   enabled (port 5000)"),
+            (["wake", "--help"], 0, "Usage: bareum-remote wake <peer|mac> [--broadcast <ip>]"),
+            (["wake", "--broadcast"], 1, "Error: Missing IPv4 address after --broadcast."),
+            (["wake", "--unknown"], 1, "Error: Unknown flag: --unknown")
+        ]
+        for (args, code, line) in cases {
+            output = []
+            errors = []
+            XCTAssertEqual(cli.execute(args), code, "\(args)")
+            XCTAssertEqual((code == 0 ? output : errors).first, line)
+            if args == ["direct", "rotate-token"] {
+                XCTAssertEqual(output.dropFirst().first, "URLs:")
+                XCTAssertEqual(output.last, "  - http://192.0.2.10:5000/t/" + sample)
+            }
+        }
+        XCTAssertEqual(requests, ["POST /api/displays", "GET /api/status", "DELETE /api/displays/fixture",
+                                  "POST /api/direct", "POST /api/direct", "POST /api/direct"])
+    }
+
+    func testOfflineDirectSavesSettingsWithoutPrintingCode() throws {
+        try prepare()
+        cli.isRunning = { false }
+        cli.request = { _, _, _, _ in .notRunning }
+        cli.loadDirect = { [sample] in DirectNetworkConfig(enabled: true, token: sample) }
+        var saved: DirectNetworkConfig?
+        cli.saveDirect = { saved = $0 }
+        XCTAssertEqual(cli.execute(["direct", "on", "--port", "5000"]), 0)
+        XCTAssertEqual(saved, DirectNetworkConfig(enabled: true, port: 5000, token: sample))
+        XCTAssertEqual(output.first, "Direct:   enabled (port 5000; starts on next `bareum-remote start`)")
+        XCTAssertFalse((output + errors).joined().contains(sample))
+    }
+
+    func testOnlyUninstallCommandsAreHiddenAndUpdateExplainsMissingURL() throws {
+        try prepare()
+        let commandPaths = BareumCLICommand.paths
+        XCTAssertEqual(commandPaths.count, Set(commandPaths).count)
+        XCTAssertEqual(Set(commandPaths), Set([
+            ["start"], ["stop"], ["url"], ["status"], ["update"], ["display"], ["display", "add"],
+            ["display", "remove"], ["direct"], ["direct", "on"], ["direct", "off"], ["direct", "rotate-token"],
+            ["wake"], ["help"], ["--help"], ["-h"], ["unpublish"], ["login-off"]
+        ]))
+        for name in ["help", "--help", "-h"] {
+            XCTAssertTrue(TailRemoteCLI.shouldHandle(["bareum-remote", name]))
+            XCTAssertEqual(cli.execute([name]), 0)
+            let help = try XCTUnwrap(output.last)
+            for hidden in ["code", "login-on", "login-off", "unpublish"] {
+                XCTAssertFalse(help.contains("bareum-remote " + hidden))
+            }
+        }
+        for removed in ["login-on", "code"] { XCTAssertFalse(TailRemoteCLI.shouldHandle(["bareum-remote", removed])) }
+        for internalName in ["login-off", "unpublish"] { XCTAssertTrue(TailRemoteCLI.shouldHandle(["bareum-remote", internalName])) }
+        XCTAssertEqual(cli.execute(["update"]), 1)
+        XCTAssertEqual(errors.last, "Error: Updates are unavailable because this build has no update URL.")
+        XCTAssertTrue(paths.isEmpty)
     }
 
     func testCLIHasOneTerminalWriter() throws {
@@ -119,7 +261,7 @@ final class BareumCLITests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/TailRemote")
         let expressions = try NSRegularExpression(pattern: #"\b(?:print|puts|fputs|fputc|printf|fprintf)\(|FileHandle\.standard(?:Output|Error)"#)
-        for name in ["CLI.swift", "Bareum/BareumPresentation.swift", "Bareum/BareumCLICommand.swift"] {
+        for name in ["CLI.swift", "Bareum/BareumPresentation.swift", "Bareum/BareumCLICommand.swift", "Bareum/BareumCLI.swift"] {
             let code = try String(contentsOf: source.appendingPathComponent(name), encoding: .utf8)
             let lines = code.split(separator: "\n").filter {
                 !expressions.matches(in: String($0), range: NSRange(location: 0, length: $0.utf16.count)).isEmpty

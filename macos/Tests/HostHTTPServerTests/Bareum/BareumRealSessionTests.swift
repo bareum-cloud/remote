@@ -331,3 +331,62 @@ final class BareumRealSessionTests: XCTestCase {
         _ = await first.result
     }
 }
+
+extension BareumRealSessionTests {
+    // 실제 처리기에 같은 로컬 머리말을 보내도 원격 응답에는 코드와 공유 링크가 없어야 한다.
+    func testRemoteStatusNeverIncludesLocalCode() async throws {
+        serve()
+        _ = try await access.start(server)
+        let code = host.directConfig.token
+        XCTAssertFalse(code.isEmpty)
+        let local = await host.handle(HostRequest(method: "GET", path: "/api/status", body: Data(),
+                                                   local: true, direct: false, directToken: nil, clientIP: nil, hostHeader: nil))
+        XCTAssertTrue(local.body.range(of: Data(code.utf8)) != nil)
+        await server.setRemoteURL(home)
+        access.tailnetConnected(home)
+        let bound = await server.listeningPort
+        let port = try XCTUnwrap(bound)
+        let directPort = await server.directBoundPort
+        let key = server.localKey
+        let authority = try XCTUnwrap(home.host) + ":" + String(try XCTUnwrap(home.port))
+        for lan in [true, false] {
+            let target = lan ? directPort : port
+            let name = lan ? "127.0.0.1:\(target)" : authority
+            let forwarded = lan ? "" : "X-Forwarded-For: \(viewerIP)\r\n"
+            func get(_ path: String, cookie: String = "") async throws -> WireResponse {
+                try await Task.detached {
+                    let client = try TCPClient(port: target)
+                    try client.write("GET \(path) HTTP/1.1\r\nHost: \(name)\r\n\(forwarded)" +
+                                     "\(LocalKeyStore.headerName): \(key)\r\nCookie: \(cookie)\r\nConnection: close\r\n\r\n")
+                    return try client.response()
+                }.value
+            }
+            let beforeLogin = try await get("/api/status")
+            XCTAssertNotEqual(beforeLogin.status, 200)
+            XCTAssertNil(beforeLogin.body.range(of: Data(code.utf8)))
+            let login = try await get("/t/" + code)
+            XCTAssertNil(login.body.range(of: Data(code.utf8)))
+            XCTAssertFalse(login.headers.values.contains { $0.contains(code) })
+            let cookie = try XCTUnwrap(login.headers["set-cookie"]).components(separatedBy: ";")[0]
+            let remote = try await get("/api/status", cookie: cookie)
+            XCTAssertEqual(remote.status, 200)
+            XCTAssertEqual(remote.json["localSettings"] as? Bool, false)
+            XCTAssertNil(remote.body.range(of: Data(code.utf8)))
+            let direct = try XCTUnwrap(remote.json["direct"] as? [String: Any])
+            XCTAssertNil(direct["token"])
+            XCTAssertNil(direct["urls"])
+            for address in direct["addresses"] as? [[String: Any]] ?? [] {
+                XCTAssertNil(address["shareUrl"])
+                XCTAssertNil(address["qrUrl"])
+            }
+            let blocked = try await get(BareumStatus.path, cookie: cookie)
+            XCTAssertEqual(blocked.status, 403)
+            if !lan {
+                try access.setRequired(false)
+                let open = try await get("/api/status")
+                XCTAssertEqual(open.status, 200)
+                XCTAssertNil(open.body.range(of: Data(code.utf8)))
+            }
+        }
+    }
+}

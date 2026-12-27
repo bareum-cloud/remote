@@ -3,6 +3,7 @@ import VirtualDisplay
 
 enum BareumIdentity {
     static let productName = "Bareum Remote"
+    static let originalProductName = "TailRemote"
     static let bundleName = productName + ".app"
     static let bundleIdentifier = "cloud.bareum.remote-host"
     static let executableName = "BareumRemoteHost"
@@ -40,7 +41,7 @@ enum BareumIdentity {
     }
 
     static func localizedProductText(_ text: String) -> String {
-        text.replacingOccurrences(of: "TailRemote", with: productName)
+        text.replacingOccurrences(of: originalProductName, with: productName)
             .replacingOccurrences(of: String(originalRemotePort), with: String(remotePort))
             .replacingOccurrences(of: String(originalLocalPort), with: String(localPort))
     }

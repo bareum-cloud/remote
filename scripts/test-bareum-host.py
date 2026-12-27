@@ -12,8 +12,10 @@ import tempfile
 import unicodedata
 from importlib import import_module
 from pathlib import Path
+from unittest.mock import patch
 
 PACKAGE = import_module("bareum-package")
+INSTALLATION = import_module("bareum-installation")
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = "f35f252"
 SOURCE = "macos/Sources/"
@@ -55,6 +57,7 @@ def source_inventory():
             r'TailRemote/settings\.json|(?<!BareumRemoteHost)TailRemoteClipboard|'
             r'_tailremote\._tcp\.|\btr_direct\b|/Applications/TailRemote\.app|"tailremote"'
         ),
+        "app-name": re.compile(r'("TailRemote")'),
         "url": re.compile(r'https?://([a-zA-Z0-9.-]+)(?=[:/"\s]|$)'),
     }
     seen = collections.Counter()
@@ -69,6 +72,8 @@ def source_inventory():
                 assert not re.search(r'\btailremote\s+(?:start|stop|status|url|update|display|direct|wake|--help)\b',
                                      text), f"원본 명령 안내가 남았습니다. {rel}"
             for group, pattern in patterns.items():
+                if group == "app-name" and not rel.startswith(SOURCE + "TailRemote/Bareum/"):
+                    continue
                 for value in pattern.findall(text):
                     seen[(group, rel, value)] += 1
     return seen
@@ -81,6 +86,52 @@ def check_sources():
         group, path, value, count, _reason = row.split("\t")
         expected[(group, path, value)] = int(count)
     assert seen == expected, f"허용 목록 차이가 있습니다. 추가 {seen - expected}, 누락 {collections.Counter(expected) - seen}"
+
+
+
+def check_cli_contract():
+    upstream = git("show", f"{UPSTREAM}:macos/Sources/TailRemote/CLI.swift")
+    root = ROOT / "macos/Sources/TailRemote"
+    commands = (root / "Bareum/BareumCLICommand.swift").read_text().split("    enum Display:")[0]
+    accepted = set(re.findall(r'"([^"]+)"', upstream.split("static func shouldHandle", 1)[1].split("default:", 1)[0]))
+    actual = set()
+    for row in re.findall(r"(?m)^    case (.+)$", commands):
+        for entry in row.split(", "):
+            name = entry.split(" = ")[-1].strip('"')
+            actual.add(name)
+    assert actual == accepted | {"unpublish", "login-off"}, actual ^ accepted
+
+    presentation = (root / "Bareum/BareumPresentation.swift").read_text()
+    expected_help = upstream.split('puts("""', 1)[1].split('Troubleshooting & agent guide:', 1)[0]
+    actual_help = presentation.split('let usage = """', 1)[1].split('"""', 1)[0]
+    expected_help = expected_help.replace("TailRemote", "Bareum Remote").replace("tailremote", "bareum-remote")
+    actual_help = actual_help.replace(r"\(productName)", "Bareum Remote").replace(r"\(commandName)", "bareum-remote")
+    assert [row.split() for row in actual_help.strip().splitlines()] == [
+        row.split() for row in expected_help.strip().splitlines()
+    ], "도움말의 명령, 인자 또는 차례가 TailRemote 2.4.0과 다릅니다."
+
+    cli = (root / "CLI.swift").read_text()
+    pattern = r'"(Device|Version|Host|Status|URL|Direct|Displays|Sessions|LastError|DisplayErr|Peers):'
+    def status_labels(source):
+        renderer = source.split("func emitStatus(", 1)[1].split("func parseJSON", 1)[0]
+        return list(dict.fromkeys(re.findall(pattern, renderer)))
+    assert status_labels(upstream) == status_labels(cli), (status_labels(upstream), status_labels(cli))
+
+
+def check_uninstall_command_support():
+    for version, marker, expected in [("1.2.0", None, True), ("1.2.1", None, True),
+                                       ("9.0.0", True, True), ("9.0.0", False, False),
+                                       ("9.0.0", None, False)]:
+        info = {"CFBundleShortVersionString": version}
+        if marker is not None:
+            info["BareumUninstallCommands"] = marker
+        with patch.object(INSTALLATION.subprocess, "run", side_effect=AssertionError("앱을 실행했습니다.")):
+            try:
+                INSTALLATION.require_uninstall_commands(info)
+            except ValueError:
+                assert not expected, info
+            else:
+                assert expected, info
 
 
 def check_virtual_display():
@@ -194,7 +245,7 @@ def check_bundle(app):
     assert [info[k] for k in ("CFBundleIdentifier", "CFBundleExecutable",
                               "CFBundleDisplayName", "CFBundleShortVersionString",
                               "UPDATE_BASE_URL")] == ["cloud.bareum.remote-host", "BareumRemoteHost",
-                                                      "Bareum Remote", "1.2.0", ""]
+                                                      "Bareum Remote", "1.2.1", ""]
     daemons = list((contents / "Library/LaunchDaemons").glob("*.plist"))
     assert [path.name for path in daemons] == ["cloud.bareum.remote-host.daemon.plist"]
     with daemons[0].open("rb") as stream:
@@ -219,7 +270,7 @@ def check_bundle(app):
             assert b"tailremote.com" not in path.read_bytes().lower(), path.name
 
     exec_path = contents / "MacOS" / info["CFBundleExecutable"]
-    # 도움말이 원본 상태도 표시하므로 꾸러미 시험에서는 자식 프로세스와 접속을 막는다.
+    # 꾸러미 시험에서는 자식 프로세스와 접속을 막는다.
     profile = '(version 1)(allow default)(deny network*)' + (
         f'(deny process-exec (require-not (literal {json.dumps(str(exec_path), ensure_ascii=False)})))'
     )
@@ -234,18 +285,19 @@ def check_bundle(app):
             assert result.returncode == status, f"명령 종료값이 다릅니다. {args}"
             output = result.stdout + result.stderr
             assert "bareum-remote" in output, f"사용 안내에 새 명령이 없습니다. {args}"
-            assert not re.search(r"tailremote", output, re.IGNORECASE), f"도움말에 원본 명령이 있습니다. {args}"
+            assert not re.search(r"\btailremote\s+--help", output)
             if status == 0:
-                assert "Remote blocked" in output and "quit it from its own menu" in output
-                # 제거 스크립트는 표준 출력의 도움말에 이 명령들이 있을 때만 앱을 부른다.
-                assert all(name in result.stdout for name in ("unpublish", "login-off")), "제거에 쓰는 명령이 도움말에 없습니다."
+                assert all(f"bareum-remote {name}" not in output
+                           for name in ("unpublish", "login-on", "login-off", "code"))
+                assert info["BareumUninstallCommands"] is True
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bundle", type=Path)
     args = parser.parse_args()
-    for check in (check_marks, check_sources, check_virtual_display, check_private_literals):
+    for check in (check_cli_contract, check_uninstall_command_support, check_marks, check_sources,
+                  check_virtual_display, check_private_literals):
         check()
         print(check.__name__ + " OK")
     check_internal_names()

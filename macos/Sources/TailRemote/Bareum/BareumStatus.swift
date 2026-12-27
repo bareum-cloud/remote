@@ -4,7 +4,7 @@ struct BareumStatus: Codable, Equatable {
     enum Surface: String, CaseIterable {
         case banner, windowBadge, lanCard, tailscaleCard, devices
         case menuTitle, menuList, menuTooltip
-        case start, status, url, directOn, alert, help
+        case alert
 
         var isCompact: Bool { self == .windowBadge || self == .menuTitle }
     }
@@ -38,13 +38,15 @@ struct BareumStatus: Codable, Equatable {
     }
 
     func blockedText(_ surface: Surface, korean: Bool, lanConfigured: Bool = false) -> String? {
+        let access = korean ? "접속: " : "Access: "
+        let checked = checkedAt.map { (korean ? "확인 시각: " : "Checked: ") + Self.kst($0) }
         if !remoteBlocked && startupError == nil {
             let protected = surface == .lanCard || requireCode
             let mode = protected ? (korean ? "코드 필요" : "Code required")
                 : (korean ? "코드 없이 열림(경고)" : "Open without code (warning)")
-            if surface.isCompact || [.lanCard,.tailscaleCard,.devices,.menuList].contains(surface) { return mode }
-            let detail = original.message(korean: korean)
-            return [mode, detail, checkedAt.map(Self.kst)].compactMap { $0 }.joined(separator: "\n")
+            if surface.isCompact || [.lanCard, .tailscaleCard, .devices, .menuList].contains(surface) { return mode }
+            return [access + mode, original.message(korean: korean), checked, serverLine(korean: korean)]
+                .compactMap { $0 }.joined(separator: "\n")
         }
         let blocked = korean ? "원격 차단" : "Remote blocked"
         let error = startupError.map { (korean ? "서버 오류: " : "Server error: ") + $0 }
@@ -54,43 +56,26 @@ struct BareumStatus: Codable, Equatable {
             let words = [error == nil ? nil : shortError, remoteBlocked ? shortBlock : nil].compactMap { $0 }
             return words.isEmpty ? nil : words.joined(separator: " · ")
         }
-        guard remoteBlocked || error != nil else { return nil }
-        var text = [error, remoteBlocked ? blocked : nil].compactMap { $0 }.joined(separator: "\n")
-        guard remoteBlocked else { return text }
-        if [.banner, .menuList, .menuTooltip].contains(surface), error == nil {
-            if server == .listening { text += korean ? "\n로컬 서버 실행 중" : "\nLocal server listening" }
-            if server == .starting { text += korean ? "\n로컬 서버 시작 중" : "\nLocal server starting" }
-        }
-        if surface == .lanCard && lanConfigured {
-            text += korean ? " · LAN 설정 켜짐" : " · LAN setting is on"
-        }
-        let reading = original.message(korean: korean)
-            ?? (korean ? "원본 앱, 데몬 소켓 및 Serve 항목이 감지되지 않았습니다."
-                       : "No original app, daemon socket, or Serve route detected.")
-        text += "\n" + reading
-        if needsReview {
-            text += korean ? "\n설정 파일을 읽지 못해 원격 접속을 닫아 두었습니다. 앱 창에서 새 설정으로 시작할 수 있습니다."
-                           : "\nSettings could not be read. Remote access stays closed. Start with new settings in the app window."
-        }
-        if let checkedAt {
-            text += "\n" + (korean ? "확인 시각 " : "Checked ") + Self.kst(checkedAt)
-        }
-        return text
+        guard remoteBlocked else { return error }
+        let lan = surface == .lanCard && lanConfigured ? (korean ? "LAN 설정: 켜짐" : "LAN setting: on") : nil
+        let review = needsReview ? (korean
+            ? "설정: 파일을 읽지 못해 원격 접속을 닫아 두었습니다. 앱 창에서 새 설정으로 시작할 수 있습니다."
+            : "Settings: The file could not be read. Remote access stays closed. Start with new settings in the app window.") : nil
+        let server = error == nil && [.banner, .menuList, .menuTooltip].contains(surface) ? serverLine(korean: korean) : nil
+        return [error, access + blocked, lan, original.message(korean: korean), review, checked, server]
+            .compactMap { $0 }.joined(separator: "\n")
     }
 
-    var serverDescription: String {
+    private func serverLine(korean: Bool) -> String {
+        let value: (ko: String, en: String)
         switch server {
-        case .stopped: return "Host process is stopped."
-        case .starting: return "Local server is starting."
-        case .listening: return "Local server is listening."
-        case .failed: return "Local server stopped with an error."
-        case .unreachable: return "Could not read status from the running host."
+        case .stopped: value = ("정지", "Stopped")
+        case .starting: value = ("시작 중", "Starting")
+        case .listening: value = ("연결 대기 중", "Listening")
+        case .failed: value = ("오류로 정지", "Stopped with an error")
+        case .unreachable: value = ("상태를 읽지 못함", "Status unavailable")
         }
-    }
-
-    static func lanResult(enabled: Bool, failed: Bool) -> String {
-        if failed { return "Settings saved. LAN listener unavailable." }
-        return "LAN setting is " + (enabled ? "on." : "off.")
+        return (korean ? "서버: " : "Server: ") + (korean ? value.ko : value.en)
     }
 
     private static func kst(_ date: Date) -> String {

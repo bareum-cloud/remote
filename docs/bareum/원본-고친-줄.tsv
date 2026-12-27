@@ -1,7 +1,7 @@
 파일	추가	제거	까닭
 macos/Sources/TailRemote/AITroubleshoot.swift	1	1	도움말 URL 설정
-macos/Sources/TailRemote/App.swift	54	41	서버 시작과 끝에 관문을 연결하고 게시 전 준비 및 테일넷 확인, 끈 테일넷과 읽지 못한 설정의 게시 제거, 종료할 때 게시 제거, 끝나는 중인 앱 기다리기, 내려받기 직전 접속 확인, 자동 로그인 등록 제거, 메뉴 상태 연결
-macos/Sources/TailRemote/CLI.swift	173	217	공통 상태 출력, 제거할 때 쓰는 게시 제거와 로그인 등록 풀기 명령, 종료 명령이 앱이 끝날 때까지 기다림, 실행 중 파일 덮어쓰기 방지, 접속 코드와 LAN URL 출력 제거
+macos/Sources/TailRemote/App.swift	58	41	서버 시작과 끝에 관문을 연결하고 게시 전 준비 및 테일넷 확인, 끈 테일넷과 읽지 못한 설정의 게시 제거, 종료할 때 게시 제거, 끝나는 중인 앱 기다리기, 내려받기 직전 접속 확인, 자동 로그인 등록 제거, 메뉴 상태 연결
+macos/Sources/TailRemote/CLI.swift	249	244	TailRemote 명령과 상태 출력 복원, 같은 사용자만 코드 표시, TailRemote와 로그인 상태 추가, 제거용 명령과 종료 대기 유지
 macos/Sources/TailRemote/DirectNetwork.swift	9	12	LAN 기본 포트와 설정 경로, 원본 포트 거절, 읽지 못한 설정 구분과 사본, 코드 저장 때 세대 번호 갱신
 macos/Sources/TailRemote/DirectNetworkBonjour.swift	6	4	광고 차단을 테일넷 게시와 분리
 macos/Sources/TailRemote/HostController.swift	9	5	처리 직전 접속 확인, 설정 대기열의 저장 우선 처리, 메모리 갱신과 LAN 오류 분리, 로컬 조회 및 맞조작 응답

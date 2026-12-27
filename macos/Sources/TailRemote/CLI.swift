@@ -6,15 +6,16 @@ struct TailRemoteCLI { // Bareum
     typealias Request = (String, String, Data?, TimeInterval) -> LocalRequestResult // Bareum
     var request: Request = { localRequest(method: $0, path: $1, body: $2, timeout: $3) } // Bareum
     var read: @MainActor () -> BareumStatus = { BareumStatus.readLocally() } // Bareum
-    var isRunning: @MainActor () -> Bool = { BareumStatusCommand.runningApp != nil } // Bareum
-    var startupError: @MainActor () -> String? = { BareumStatusCommand.runningApp.flatMap { BareumHostFailure.read(for: $0) } } // Bareum
+    var isRunning: @MainActor () -> Bool = { BareumIdentity.runningApp != nil } // Bareum
+    var startupError: @MainActor () -> String? = { BareumIdentity.runningApp.flatMap { BareumHostFailure.read(for: $0) } } // Bareum
     var launch: () throws -> Int32 = launchHost // Bareum
-    var launchWait: Duration = .seconds(3) // Bareum
+    var launchWait: Duration = .seconds(15) // Bareum
+    var discoverPeers: (() -> (lines: [String], error: String?))? // Bareum
     var stopHost: () -> Bool = terminateHosts // Bareum
     var loadDirect: () -> DirectNetworkConfig = { SettingsStore.loadDirectNetwork() } // Bareum
     var saveDirect: (DirectNetworkConfig) throws -> Void = { try SettingsStore.saveDirectNetwork($0) } // Bareum
     var unpublish: () -> BareumServeRoute.Removal = { BareumServeRoute.remove() } // Bareum
-    var loginOff: ((String) -> Void) -> Int32 = { BareumLoginItem.turnOff(emit: $0) } // Bareum
+    var bareum = BareumCLI() // Bareum
     var emit: (String, UnsafeMutablePointer<FILE>) -> Void = { fputs($0 + "\n", $1) } // Bareum
 
     static func shouldHandle(_ args: [String]) -> Bool {
@@ -43,10 +44,9 @@ struct TailRemoteCLI { // Bareum
             return 2 // Bareum
         } // Bareum
         let rest = Array(args.dropFirst()) // Bareum
-        if let code = BareumStatusCommand.run(cmd, args: rest, isRunning: isRunning, request: { // Bareum
-            guard case .response(200, let data) = request("GET", BareumStatus.path, nil, 0.75) else { return nil } // Bareum
-            return data // Bareum
-        }, startupError: startupError, read: read, launch: launch, launchWait: launchWait, emit: out) { return code } // Bareum
+        if bareum.root, [.status, .start, .direct].contains(cmd) { // Bareum
+            return fail("Cannot show the access code as root.") // Bareum
+        } // Bareum
         switch cmd {
         case .help, .longHelp, .shortHelp: // Bareum
             out(BareumIdentity.commandHelp) // Bareum
@@ -59,7 +59,7 @@ struct TailRemoteCLI { // Bareum
         case .display: return runDisplay(args: rest) // Bareum
         case .direct: return runDirect(args: rest) // Bareum
         case .unpublish: return BareumServeRoute.command(running: isRunning(), remove: unpublish, emit: out) // Bareum
-        case .loginOff: return loginOff(out) // Bareum
+        case .loginOff: return bareum.loginOff(emit: out) // Bareum
         case .wake: return runWake(args: rest) // Bareum
         } // Bareum
     } // Bareum
@@ -71,20 +71,22 @@ struct TailRemoteCLI { // Bareum
     // MARK: - Commands
 
     @inline(never)
+    @MainActor // Bareum
     private func runStart(args: [String]) -> Int32 { // Bareum
         if let status = fetchStatus(), rawStr(status, "url") != nil {
             return emitStatus(status, includePeers: false)
         }
 
-        guard let appURL = Self.resolveAppBundleURL() else { return fail("Could not locate \(BareumIdentity.bundleName).") } // Bareum
-        do {
-            _ = try Self.runOpen(["-g", "-a", appURL.path, "--args", "--headless"]) // Bareum
-        } catch {
-            return fail("Could not launch \(BareumIdentity.productName): " + error.localizedDescription) // Bareum
-        }
-
+        if !isRunning() { // Bareum
+            do { // Bareum
+                guard try launch() == 0 else { return fail("Could not launch \(BareumIdentity.productName).") } // Bareum
+            } catch { // Bareum
+                return fail("Could not launch \(BareumIdentity.productName): " + error.localizedDescription) // Bareum
+            } // Bareum
+        } // Bareum
+        let deadline = ContinuousClock.now + launchWait // Bareum
         var lastStatus: NSDictionary?
-        for _ in 0..<60 {
+        repeat { // Bareum
             if let status = fetchStatus() {
                 lastStatus = status
                 if let url = rawStr(status, "url"), !url.isEmpty {
@@ -94,8 +96,10 @@ struct TailRemoteCLI { // Bareum
                     return emitStatus(status, includePeers: false)
                 }
             }
+            if let error = startupError() { return fail(error) } // Bareum
+            guard ContinuousClock.now < deadline else { break } // Bareum
             Thread.sleep(forTimeInterval: 0.25)
-        }
+        } while ContinuousClock.now < deadline // Bareum
         if let lastStatus {
             return emitStatus(lastStatus, includePeers: false)
         }
@@ -121,25 +125,44 @@ struct TailRemoteCLI { // Bareum
             return fail(Self.notRunningMsg) // Bareum
         }
         guard let url = rawStr(status, "url"), !url.isEmpty else {
-            return fail(rawStr(status, "networkError") ?? "Tailscale HTTPS URL is not ready yet.")
+            return fail(Self.publicError(rawStr(status, "networkError"), code: Self.accessCode(status)) ?? "Tailscale HTTPS URL is not ready yet.") // Bareum
         }
         out(url)
         return 0
     }
 
     @inline(never)
+    @MainActor // Bareum
     private func runStatus() -> Int32 { // Bareum
         guard let status = fetchStatus() else {
             writeLine("Status:   Not running", stderr) // Bareum
             emitPeers(stream: stderr)
-            writeLine("\nAction required:\n  - \(BareumIdentity.productName) is not running. Run `\(BareumIdentity.commandName) start`.", stderr) // Bareum
+            let action = startupError() ?? (isRunning() // Bareum
+                ? "Could not read status from the running host." // Bareum
+                : "\(BareumIdentity.productName) is not running. Run `\(BareumIdentity.commandName) start`.") // Bareum
+            writeLine("\nAction required:\n  - " + action, stderr) // Bareum
+            for line in statusExtras(read().original, code: nil, login: nil) { writeLine(line, stderr) } // Bareum
             return 1
         }
-        return emitStatus(status, includePeers: true)
+        let gate = fetchGate() // Bareum
+        let canShare = gate?.server == .listening && gate?.remoteBlocked == false && gate?.needsReview == false // Bareum
+        let result = emitStatus(status, includePeers: true, canShare: canShare) // Bareum
+        let code = canShare ? Self.accessCode(status) : nil // Bareum
+        for line in statusExtras(gate?.original ?? read().original, code: code, login: status["launchAtLogin"] as? Bool) { // Bareum
+            out(line) // Bareum
+        } // Bareum
+        return result // Bareum
     }
 
+    private func statusExtras(_ original: BareumOriginalPresence, code: String?, login: Bool?) -> [String] { // Bareum
+        [original.message(korean: false), code.map { "Access code: " + $0 }, // Bareum
+         BareumLoginItem.description(login ?? (bareum.loginStatus() == .enabled))].compactMap { $0 } // Bareum
+    } // Bareum
     @inline(never)
     private func runUpdate() -> Int32 { // Bareum
+        guard BareumIdentity.updateManifestURL != nil else { // Bareum
+            return fail("Updates are unavailable because this build has no update URL.") // Bareum
+        } // Bareum
         switch request("POST", "/api/update/check", nil, 15) { // Bareum
         case .notRunning:
             return fail(Self.notRunningMsg) // Bareum
@@ -251,7 +274,7 @@ struct TailRemoteCLI { // Bareum
                 }
             }
             guard let id = virtualID else {
-                return failC("No virtual display found.") // Bareum
+                return failC("No virtual display is active.")
             }
             let result = request("DELETE", "/api/displays/" + id, nil, 5) // Bareum
             guard case .response(let code, _) = result, code == 200 else {
@@ -305,7 +328,7 @@ struct TailRemoteCLI { // Bareum
                 }
                 cfg.port = UInt16(port)
             }
-            if rotateToken { // Bareum
+            if rotateToken || (cfg.enabled && cfg.token.isEmpty) { // Bareum
                 cfg.token = BareumAccess.newCode(replacing: cfg.token) // Bareum
             }
             do {
@@ -313,7 +336,13 @@ struct TailRemoteCLI { // Bareum
             } catch {
                 return fail(error.localizedDescription)
             }
-            out(BareumStatus.lanResult(enabled: cfg.enabled, failed: false)) // Bareum
+            let state = cfg.enabled ? "enabled" : "disabled" // Bareum
+            outKV("Direct:   ", state + " (port \(cfg.port); starts on next `\(BareumIdentity.commandName) start`)") // Bareum
+            // 앱이 꺼져 있으면 로컬 인증 응답이 없으므로 주소에 코드를 넣지 않는다. // Bareum
+            if cfg.enabled { // Bareum
+                let urls = DirectNetwork.interfaces().map { DirectNetwork.baseURL(ip: $0.address, port: cfg.port) } // Bareum
+                if !urls.isEmpty { printSectionC("URLs:", urls) } // Bareum
+            } // Bareum
             return 0
         case .transportError(let message):
             return fail(message)
@@ -322,7 +351,11 @@ struct TailRemoteCLI { // Bareum
                 return fail(extractError(data) ?? "Could not update Direct Network settings.")
             }
             let enabled = boolVal(obj, "enabled")
-            out(BareumStatus.lanResult(enabled: enabled, failed: rawStr(obj, "error") != nil)) // Bareum
+            let port = optInt(obj, "port") ?? Int(DirectNetworkConfig.defaultPort)
+            let state = enabled ? "enabled" : "disabled"
+            outKV("Direct:   ", state + " (port " + String(port) + ")")
+            let urls = strsVal(obj, "urls")
+            if enabled, !urls.isEmpty { printSectionC("URLs:", urls) }
             return 0
         }
     }
@@ -400,15 +433,16 @@ struct TailRemoteCLI { // Bareum
     // MARK: - Helpers
 
     @inline(never)
-    private func emitStatus(_ status: NSDictionary, includePeers: Bool) -> Int32 { // Bareum
+    private func emitStatus(_ status: NSDictionary, includePeers: Bool, canShare: Bool = true) -> Int32 { // Bareum
         let screenRecording = boolVal(status, "screenRecording")
         let accessibility = boolVal(status, "accessibility")
         let url = rawStr(status, "url")
-        let networkError = rawStr(status, "networkError")
+        let accessCode = Self.accessCode(status) // Bareum
+        let networkError = Self.publicError(rawStr(status, "networkError"), code: accessCode) // Bareum
         let displays = dictsVal(status, "displays")
         let direct = dictVal(status, "direct")
         let directEnabled = boolVal(direct, "enabled")
-        let directURLs = strsVal(direct, "urls")
+        let directURLs = canShare ? strsVal(direct, "urls") : [] // Bareum
         let directPort = optInt(direct, "port") ?? Int(DirectNetworkConfig.defaultPort)
         let update = dictVal(status, "update")
         let version = rawStr(update, "current") ?? rawStr(update, "currentVersion")
@@ -421,10 +455,13 @@ struct TailRemoteCLI { // Bareum
         if !accessibility {
             actions.append("Enable Accessibility for \(BareumIdentity.productName) in System Settings -> Privacy & Security -> Accessibility.") // Bareum
         }
-        let tailscaleReady = url?.isEmpty == false && networkError == nil
+        let tailscaleReady = url?.isEmpty == false && rawStr(status, "networkError") == nil // Bareum
         let directReady = directEnabled && boolVal(direct, "listening") && !directURLs.isEmpty && direct?["error"] == nil
-        if !tailscaleReady && !directReady {
-            actions.append(rawStr(direct, "error") ?? networkError ?? "Connect Tailscale and enable HTTPS on your tailnet, or enable Direct Network (`\(BareumIdentity.commandName) direct on`).") // Bareum
+        if !canShare { // Bareum
+            actions.append("Remote access is blocked or could not be verified.") // Bareum
+        } else if !tailscaleReady && !directReady { // Bareum
+            let directError = Self.publicError(rawStr(direct, "error"), code: accessCode) // Bareum
+            actions.append(directError ?? networkError ?? "Connect Tailscale and enable HTTPS on your tailnet, or enable Direct Network (`\(BareumIdentity.commandName) direct on`).") // Bareum
         }
         if displays.isEmpty {
             actions.append("No display detected. Run `\(BareumIdentity.commandName) display add --width 1920 --height 1080 --hidpi` to create a virtual display.") // Bareum
@@ -451,12 +488,12 @@ struct TailRemoteCLI { // Bareum
             }
         }
 
-        outKV("Device:   ", rawStr(status, "name") ?? "Mac")
+        outKV("Device:   ", rawStr(status, "name") ?? "Mac") // Bareum
         if let version, !version.isEmpty {
             if let availableVersion, !availableVersion.isEmpty, availableVersion != version {
                 outKV("Version:  ", version + " (" + availableVersion + " available; run `\(BareumIdentity.commandName) update`)") // Bareum
             } else {
-                outKV("Version:  ", version)
+                outKV("Version:  ", version) // Bareum
             }
         }
         let osVer = ProcessInfo.processInfo.operatingSystemVersion
@@ -469,11 +506,11 @@ struct TailRemoteCLI { // Bareum
         let arch = "unknown"
         #endif
         let codecList = strsVal(status, "codecs").joined(separator: ",")
-        outKV("Host:     ", "macOS " + osStr + " (" + arch + "), codecs=" + (codecList.isEmpty ? "none" : codecList))
+        outKV("Host:     ", "macOS " + osStr + " (" + arch + "), codecs=" + (codecList.isEmpty ? "none" : codecList)) // Bareum
         out(ready ? "Status:   Ready" : "Status:   Action required") // Bareum
         outKV("URL:      ", url ?? "(unavailable)")
         if directEnabled {
-            printSection("Direct:   enabled (port " + String(directPort) + ")", directURLs)
+            printSection("Direct:   enabled (port " + String(directPort) + ")", directURLs) // Bareum
         } else {
             out("Direct:   disabled") // Bareum
         }
@@ -482,38 +519,38 @@ struct TailRemoteCLI { // Bareum
         } else {
             var lines: [String] = []
             for d in displays { lines.append(formatDisplayLine(d)) }
-            printSectionC("Displays:", lines)
+            printSectionC("Displays:", lines) // Bareum
         }
         let connections = optInt(status, "connections") ?? 0
         if !sessions.isEmpty {
             var lines: [String] = []
             for s in sessions { lines.append(formatSessionLine(s)) }
-            printSectionC("Sessions:", lines)
+            printSectionC("Sessions:", lines) // Bareum
         } else if connections > 0 {
-            outKV("Sessions: ", String(connections))
+            outKV("Sessions: ", String(connections)) // Bareum
         } else {
             out("Sessions: none") // Bareum
         }
-        if let lastErr = str(status, "lastSessionError") {
-            outKV("LastError: ", lastErr)
+        if let lastErr = Self.publicError(str(status, "lastSessionError"), code: accessCode) { // Bareum
+            outKV("LastError: ", lastErr) // Bareum
         }
-        if let dispErr = str(status, "displayError") {
-            outKV("DisplayErr: ", dispErr)
+        if let dispErr = Self.publicError(str(status, "displayError"), code: accessCode) { // Bareum
+            outKV("DisplayErr: ", dispErr) // Bareum
         }
         if includePeers {
             emitPeers(stream: stdout)
         }
-        if !actions.isEmpty { printSectionC("\nAction required:", actions) }
-        if !hints.isEmpty { printSectionC("\nHints:", hints) }
+        if !actions.isEmpty { printSectionC("\nAction required:", actions) } // Bareum
+        if !hints.isEmpty { printSectionC("\nHints:", hints) } // Bareum
         if let helpURL = BareumIdentity.helpURL, !actions.isEmpty || !hints.isEmpty { // Bareum
-            out("\nHelp:     \(helpURL.absoluteString)") // Bareum
+            out("\nHelp:     " + helpURL.absoluteString) // Bareum
         }
         return 0
     }
 
     @inline(never)
     private func emitPeers(stream: UnsafeMutablePointer<FILE>) { // Bareum
-        let peers = discoverPeerLines()
+        let peers = discoverPeers?() ?? discoverPeerLines() // Bareum
         if let error = peers.error, !error.isEmpty {
             writeLine("Peers:    unavailable (" + error + ")", stream)
         } else if peers.lines.isEmpty {
@@ -645,18 +682,30 @@ struct TailRemoteCLI { // Bareum
     private func fetchStatus() -> NSDictionary? { // Bareum
         guard case .response(let code, let data) = request("GET", "/api/status", nil, 5), // Bareum
               code == 200 else { return nil }
-        return parseJSON(data)
-    }
-
+        guard let status = parseJSON(data), boolVal(status, "localSettings") else { return nil } // Bareum
+        return status // Bareum
+    } // Bareum
+    private func fetchGate() -> BareumStatus? { // Bareum
+        guard case .response(200, let data?) = request("GET", BareumStatus.path, nil, 0.75) else { return nil } // Bareum
+        return try? JSONDecoder().decode(BareumStatus.self, from: data) // Bareum
+    } // Bareum
+    private static func accessCode(_ status: NSDictionary) -> String? { // Bareum
+        guard let code = (status["direct"] as? NSDictionary)?["token"] as? String, // Bareum
+              DirectNetworkConfig.isShortToken(code) else { return nil } // Bareum
+        return code // Bareum
+    } // Bareum
+    // 오류 글에 공유 링크나 코드가 섞여 있으면 그 오류 글을 출력하지 않는다. // Bareum
+    private static func publicError(_ message: String?, code: String?) -> String? { // Bareum
+        guard let message, !(code.map { message.contains($0) } ?? false) else { return nil } // Bareum
+        return message // Bareum
+    } // Bareum
     @inline(never)
     private static func localRequest(method: String, path: String, body: Data?, timeout: TimeInterval) -> LocalRequestResult { // Bareum
         guard let url = URL(string: "http://\(TSAccess.localAuthority)" + path) else { return .transportError("Invalid local API URL.") } // Bareum
         let methodStr = method // Bareum
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         req.httpMethod = methodStr
-        if let localKey = LocalKeyStore.read() {
-            req.setValue(localKey, forHTTPHeaderField: LocalKeyStore.headerName)
-        }
+        guard BareumCLI.authorize(&req, key: LocalKeyStore.read()) else { return .notRunning } // Bareum
         if methodStr != "GET" && methodStr != "HEAD" {
             req.setValue("http://\(TSAccess.localAuthority)", forHTTPHeaderField: "Origin") // Bareum
         }
@@ -666,7 +715,7 @@ struct TailRemoteCLI { // Bareum
         }
         let sem = DispatchSemaphore(value: 0)
         var result: LocalRequestResult = .transportError("Could not reach local \(BareumIdentity.productName) host.") // Bareum
-        URLSession.shared.dataTask(with: req) { data, response, error in
+        BareumCLI.session(for: path).dataTask(with: req) { data, response, error in // Bareum
             if let http = response as? HTTPURLResponse {
                 result = .response(http.statusCode, data)
             } else if let urlErr = error as? URLError, urlErr.code == .cannotConnectToHost {

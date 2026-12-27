@@ -39,6 +39,7 @@ def require_host(app):
     if (info.get("CFBundleIdentifier"), info.get("CFBundleExecutable")) != (PACKAGE.BUNDLE_ID, PACKAGE.EXECUTABLE):
         raise ValueError(f"A different app occupies {app}")
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+    return info
 
 
 def owns_link(link, target):
@@ -52,12 +53,12 @@ If it was deleted, remove {PACKAGE.NAME} in System Settings > General > Login It
 Then check `tailscale serve status`. Only if port 7453 still points to 127.0.0.1:17591, run `tailscale serve --https=7453 off`."""
 
 
-def require_commands(app, *names):
-    # 모르는 인자를 받은 앱은 창을 연다. 도움말에 있는 명령만 부른다.
-    usage = subprocess.run([str(app / EXECUTABLE), "--help"], capture_output=True, text=True).stdout
-    for name in names:
-        if name not in usage:
-            raise ValueError(f"This app does not support {name}. Install the current version, then uninstall it.")
+def require_uninstall_commands(info):
+    # 모르는 인자를 받은 예전 앱은 창을 열 수 있어 서명된 꾸러미 정보만 읽는다.
+    supported = info.get("BareumUninstallCommands")
+    if supported is True or (supported is None and info.get("CFBundleShortVersionString") in {"1.2.0", "1.2.1"}):
+        return
+    raise ValueError("This app does not support safe uninstall. Install the current version, then uninstall it.")
 
 
 def turn_off_login(app):
@@ -110,12 +111,11 @@ def install(source, app, link, application_dirs=None):
 def uninstall(app, link, trash):
     if not occupied(app):
         raise ValueError(NOT_INSTALLED)
-    require_host(app)
+    require_uninstall_commands(require_host(app))
     check = subprocess.run(["launchctl", "print", f"system/{PACKAGE.DAEMON}"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if check.returncode == 0:
         raise ValueError("Turn off Remote Unlock in Bareum Remote before uninstalling.")
-    require_commands(app, "unpublish", "login-off")
     withdraw_route(app)
     turn_off_login(app)
     trash.mkdir(parents=True, exist_ok=True)

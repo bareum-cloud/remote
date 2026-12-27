@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "Bareum Remote"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 BUNDLE_ID = "cloud.bareum.remote-host"
 EXECUTABLE = "BareumRemoteHost"
 DAEMON = BUNDLE_ID + ".daemon"
@@ -109,6 +109,7 @@ def main(app):
         "CFBundleName": NAME, "CFBundleDisplayName": NAME,
         "CFBundleIdentifier": BUNDLE_ID, "CFBundleExecutable": EXECUTABLE,
         "CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION,
+        "BareumUninstallCommands": True,
         "BareumUpstreamVersion": "2.4.0", "BareumUpstreamCommit": "f35f252",
         "NSLocalNetworkUsageDescription": f"{NAME} connects your browser to this Mac.",
         "UPDATE_BASE_URL": "", "BAREUM_HELP_URL": help_url,

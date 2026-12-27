@@ -1,4 +1,4 @@
-# Bareum Remote 1.2.0 소프트웨어 고지
+# Bareum Remote 1.2.1 소프트웨어 고지
 
 Bareum Remote 받는 앱은 [TailRemote 2.4.0의 이후 커밋 f35f252](https://github.com/LewisOrton/tailremote/commit/f35f252)을 수정했습니다. 원본의 변경 이력과 작성자 기록은 저장소에 있으며, [LICENSE](LICENSE)의 GNU AGPL 3.0을 따릅니다.
 

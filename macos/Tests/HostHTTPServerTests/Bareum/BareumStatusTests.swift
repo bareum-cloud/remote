@@ -20,14 +20,18 @@ final class BareumStatusTests: XCTestCase {
                                                                     : (korean ? "원격 차단" : "Remote blocked")), name)
                     XCTAssertNil(message.range(of: #"준비됨|활성|연결 중|\bready\b|\bactive\b|\bconnecting\b"#,
                                                  options: [.regularExpression, .caseInsensitive]), name)
-                    if presence == live && !surface.isCompact { XCTAssertTrue(message.contains(korean ? "원본 실행" : "Original running"), name) }
+                    if presence == live && !surface.isCompact { XCTAssertTrue(message.contains(korean ? "TailRemote: 함께 실행 중" : "TailRemote: Also running"), name) }
                     if presence == unknown && !surface.isCompact {
                         XCTAssertTrue(message.contains(korean ? "확인하지 못함" : "Could not verify"), name)
                         XCTAssertTrue(message.contains(korean ? "Serve 조회 실패" : "Serve query failed"), name)
                     }
-                    if !surface.isCompact { XCTAssertTrue(message.contains("09:00 KST"), name) }
+                    if !surface.isCompact {
+                        XCTAssertTrue(message.contains(korean ? "확인 시각: " : "Checked: "), name)
+                        XCTAssertTrue(message.contains("09:00 KST"), name)
+                        XCTAssertEqual(message.contains("TailRemote:"), presence != absent, name)
+                    }
                     if surface == .lanCard && lan {
-                        XCTAssertTrue(message.contains(korean ? "LAN 설정 켜짐" : "LAN setting is on"), name)
+                        XCTAssertTrue(message.contains(korean ? "LAN 설정: 켜짐" : "LAN setting: on"), name)
                     }
                 }
                 let lang = AppLanguage.shared
@@ -52,6 +56,20 @@ final class BareumStatusTests: XCTestCase {
         }
     }
 
+    func testReadyBannerLabelsAccessPresenceTimeAndServerInBothLanguages() throws {
+        let presence = BareumOriginalPresence(app: .present, daemon: .absent, serve: .absent)
+        let status = BareumStatus(server: .listening, remoteBlocked: false, original: presence,
+                                  checkedAt: Date(timeIntervalSince1970: 0))
+        let korean = try XCTUnwrap(status.blockedText(.banner, korean: true)).components(separatedBy: "\n")
+        XCTAssertEqual(korean, ["접속: 코드 필요",
+                                "TailRemote: 함께 실행 중입니다. LAN은 자체 코드가 필요하고 Tailscale은 코드 없이 열립니다.",
+                                "확인 시각: 1970-01-01 09:00 KST", "서버: 연결 대기 중"])
+        let english = try XCTUnwrap(status.blockedText(.banner, korean: false)).components(separatedBy: "\n")
+        XCTAssertEqual(english, ["Access: Code required",
+                                 "TailRemote: Also running. LAN requires its own code. Tailscale access opens without a code.",
+                                 "Checked: 1970-01-01 09:00 KST", "Server: Listening"])
+    }
+
     @MainActor
     private func visibleLabels(in view: NSView) -> [String] {
         guard !view.isHidden else { return [] }
@@ -66,7 +84,7 @@ final class BareumStatusTests: XCTestCase {
                  peerWakeFeedback: [:], copiedPeerID: nil, discovering: true, discoveryError: nil, copied: false,
                  directEnabled: lan, directPort: BareumIdentity.lanPort, directToken: "", directInterfaces: [],
                  selectedDirectAddress: "", directError: nil, directCopied: false, shareTab: .direct,
-                 aiCopiedTarget: nil, updaterState: .idle, appVersion: "1.2.0")
+                 aiCopiedTarget: nil, updaterState: .idle, appVersion: "1.2.1")
     }
 
     func testStartupErrorPrecedesRemoteBlockAcrossSurfaces() throws {
@@ -78,7 +96,7 @@ final class BareumStatusTests: XCTestCase {
                 let width = (message as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
                 XCTAssertLessThan(width + 34, 114)
             } else {
-                XCTAssertTrue(message.hasPrefix("Server error: Fixture port unavailable\nRemote blocked"), surface.rawValue)
+                XCTAssertTrue(message.hasPrefix("Server error: Fixture port unavailable\nAccess: Remote blocked"), surface.rawValue)
             }
         }
     }
@@ -139,7 +157,7 @@ final class BareumStatusTests: XCTestCase {
         let source = sourceRoot()
         let files = try XCTUnwrap(FileManager.default.enumerator(at: source, includingPropertiesForKeys: nil))
         let auditedWriters = try NSRegularExpression(pattern:
-            #"\bblockedText\(\.[A-Za-z]+|surface = \.[A-Za-z]+|"#
+            #"\bblockedText\(\.[A-Za-z]+|"#
             + #""(?:status|menu|share|direct|devices)\.[A-Za-z.]+"|\b(?:loginDisabledText|updatesDisabledText|alertText)\("#
             + #"|(?:Status:   (?:Not running|Ready|Action required)|Tailscale HTTPS URL is not ready yet)"#)
         var found: [String: Int] = [:]
@@ -157,10 +175,8 @@ final class BareumStatusTests: XCTestCase {
             "Status:   Not running": 1, "Status:   Ready": 1, "Status:   Action required": 1,
             "Tailscale HTTPS URL is not ready yet": 1,
         ]
-        let cli: Set<BareumStatus.Surface> = [.start, .status, .url, .directOn, .help]
         for surface in BareumStatus.Surface.allCases {
-            let prefix = cli.contains(surface) ? "surface = ." : "blockedText(."
-            expected[prefix + surface.rawValue] = 1
+            expected["blockedText(." + surface.rawValue] = 1
         }
         let localizationUses = [
             "devices.connect": 3, "devices.connected": 2, "devices.controlling": 1, "devices.emptySub": 1,
@@ -177,7 +193,7 @@ final class BareumStatusTests: XCTestCase {
         ]
         for (key, count) in localizationUses { expected["\"\(key)\""] = count }
         expected["loginDisabledText("] = 2
-        expected["updatesDisabledText("] = 2
+        expected["updatesDisabledText("] = 1
         expected["alertText("] = 3
         XCTAssertEqual(found, expected)
     }

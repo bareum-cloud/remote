@@ -69,7 +69,7 @@ final class BareumSettingsTests: XCTestCase {
             XCTAssertTrue(launch.access.needsReview && launch.monitor.current.needsReview && launch.monitor.current.remoteBlocked)
             for korean in [true, false] {
                 let text = try XCTUnwrap(launch.monitor.current.blockedText(.banner, korean: korean))
-                XCTAssertTrue(text.contains(korean ? "설정 파일을 읽지 못해" : "Settings could not be read"))
+                XCTAssertTrue(text.contains(korean ? "설정: 파일을 읽지 못해" : "Settings: The file could not be read"))
             }
             XCTAssertEqual(try Data(contentsOf: url), data, "주인이 고르기 전에는 파일을 바꾸지 않는다")
 

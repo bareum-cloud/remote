@@ -38,9 +38,9 @@ final class BareumOriginalPresenceTests: XCTestCase {
         XCTAssertNil(absent.message(korean: true))
         XCTAssertNil(absent.message(korean: false))
         for (key, korean, english) in [
-            (\BareumOriginalPresence.app, "원본 앱", "original app"),
+            (\BareumOriginalPresence.app, "함께 실행 중", "Also running"),
             (\BareumOriginalPresence.daemon, "데몬 소켓", "daemon socket"),
-            (\BareumOriginalPresence.serve, "Serve 항목", "Serve route")
+            (\BareumOriginalPresence.serve, "Tailscale Serve의 게시 경로", "Tailscale Serve route")
         ] {
             var fixture = absent
             fixture[keyPath: key] = .present
@@ -49,11 +49,11 @@ final class BareumOriginalPresenceTests: XCTestCase {
         }
         let mixed = BareumOriginalPresence(app: .absent, daemon: .present, serve: .unknown)
         let korean = try XCTUnwrap(mixed.message(korean: true))
-        XCTAssertTrue(korean.contains("확인하지 못함: Serve 항목"))
-        XCTAssertTrue(korean.contains("원본은 이 앱의 접속 코드를 묻지 않습니다"))
+        XCTAssertTrue(korean.contains("확인하지 못함: Tailscale Serve의 게시 경로"))
+        XCTAssertTrue(korean.contains("LAN은 자체 코드가 필요하고 Tailscale은 코드 없이 열립니다."))
         let english = try XCTUnwrap(mixed.message(korean: false))
-        XCTAssertTrue(english.contains("Could not verify: Serve route"))
-        XCTAssertTrue(english.contains("The original does not ask for this app’s access code"))
+        XCTAssertTrue(english.contains("Could not verify: Tailscale Serve route"))
+        XCTAssertTrue(english.contains("LAN requires its own code. Tailscale access opens without a code."))
     }
 
     func testMissingTailscaleIsDistinctFromAnUnusableInstallation() throws {
@@ -65,8 +65,8 @@ final class BareumOriginalPresenceTests: XCTestCase {
         XCTAssertEqual(missing.0, .absent)
         XCTAssertEqual(missing.1, .tailscaleMissing)
         let presence = BareumOriginalPresence(app: .absent, daemon: .absent, serve: missing.0, serveFailure: missing.1)
-        XCTAssertEqual(presence.message(korean: true), "Tailscale 없음")
-        XCTAssertEqual(presence.message(korean: false), "Tailscale not installed")
+        XCTAssertNil(presence.message(korean: true))
+        XCTAssertNil(presence.message(korean: false))
         try Data().write(to: candidate)
         let unusable = BareumOriginalPresence.readServe(candidates: [candidate.path])
         XCTAssertEqual(unusable.0, .unknown)
