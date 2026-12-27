@@ -2,6 +2,24 @@ import ServiceManagement
 import XCTest
 @testable import TailRemote
 
+private final class BareumCLIRequestFixture: URLProtocol {
+    static let key = String(repeating: "a", count: LocalKeyStore.keyHexLength)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        XCTAssertEqual(request.value(forHTTPHeaderField: LocalKeyStore.headerName), Self.key)
+        let expectedOrigin = request.httpMethod == "POST" ? TSAccess.localURL.absoluteString : nil
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), expectedOrigin)
+        let response = HTTPURLResponse(url: request.url!, statusCode: 204, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 @MainActor
 final class BareumCLITests: XCTestCase {
     private var cli = TailRemoteCLI()
@@ -15,13 +33,13 @@ final class BareumCLITests: XCTestCase {
     private var gate = BareumStatus(server: .listening, remoteBlocked: false)
     private var details: TailRemoteCLI.LocalRequestResult = .notRunning
 
-    private func prepare(enabled: Bool = true, local: Bool = true, url: String? = nil) throws {
+    private func prepare(enabled: Bool = true, local: Bool = true, url: String? = nil, login: Bool = true) throws {
         gate.original = absent
         let body: [String: Any] = [
             "name": "Desk", "url": url ?? address, "update": ["current": "1.2.1"], "localSettings": local,
             "screenRecording": true, "accessibility": true, "codecs": ["h264"],
             "displays": [["id": "fixture", "name": "Panel", "width": 800, "height": 600, "isVirtual": true]],
-            "connections": 2, "launchAtLogin": true,
+            "connections": 2, "launchAtLogin": login,
             "direct": ["enabled": enabled, "listening": enabled, "port": 7454, "token": sample,
                        "urls": [lan + "/t/" + sample, "http://198.51.100.10:7454/t/" + sample]]
         ]
@@ -116,13 +134,14 @@ final class BareumCLITests: XCTestCase {
                      "/api/update/check", "/api/update/install", "/future/path"] {
             let url = try XCTUnwrap(BareumCLI.localURL(path))
             XCTAssertEqual(url.absoluteString, TSAccess.localURL.absoluteString + path)
-            guard case .notRunning = BareumCLI.localRequest("GET", path, nil, 1, readKey: { nil }) else {
+            guard case .notRunning = BareumCLI.localRequest("GET", path, nil, 1, root: false, readKey: { nil }) else {
                 return XCTFail(path)
             }
         }
         for path in ["@host.example/api", "//host.example/path", "http://host.example/", ":5000/"] {
             XCTAssertNil(BareumCLI.localURL(path))
-            guard case .transportError = BareumCLI.localRequest("GET", path, nil, 1, readKey: { XCTFail(); return nil })
+            guard case .transportError = BareumCLI.localRequest("GET", path, nil, 1, root: false,
+                                                                 readKey: { XCTFail(); return nil })
                 else { return XCTFail(path) }
         }
         let config = BareumCLI.localConfiguration
@@ -131,6 +150,48 @@ final class BareumCLITests: XCTestCase {
         XCTAssertNil(config.httpCookieStorage)
         XCTAssertEqual(config.requestCachePolicy, .reloadIgnoringLocalCacheData)
         XCTAssertEqual(config.connectionProxyDictionary?.isEmpty, true)
+    }
+
+    func testLocalRequestRejectsRootAndMalformedKeysAndAddsOrigin() {
+        let config = BareumCLI.localConfiguration
+        config.protocolClasses = [BareumCLIRequestFixture.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+
+        let path = "/api/direct"
+        guard case .transportError(let message) = BareumCLI.localRequest("POST", path, nil, 1, root: true, readKey: {
+            XCTFail("Root must be rejected before reading the key.")
+            return BareumCLIRequestFixture.key
+        }, session: session) else { return XCTFail("Root request was not rejected.") }
+        XCTAssertEqual(message, BareumCLI.rootError)
+        let malformed = String(repeating: "g", count: LocalKeyStore.keyHexLength)
+        guard case .notRunning = BareumCLI.localRequest("POST", path, nil, 1, root: false,
+                                                        readKey: { malformed }, session: session) else {
+            return XCTFail("Malformed key was not rejected.")
+        }
+        for method in ["GET", "POST"] {
+            guard case .response(204, _) = BareumCLI.localRequest(method, path, nil, 1, root: false,
+                                                                 readKey: { BareumCLIRequestFixture.key }, session: session) else {
+                return XCTFail("Fixture did not receive the \(method) request.")
+            }
+        }
+    }
+
+    func testLocalRedirectDelegateRejectsRedirects() throws {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let task = session.dataTask(with: TSAccess.localURL)
+        for target in [TSAccess.localURL.appendingPathComponent("redirect"), URL(string: address)!] {
+            let response = try XCTUnwrap(HTTPURLResponse(url: TSAccess.localURL, statusCode: 307,
+                                                         httpVersion: nil, headerFields: ["Location": target.absoluteString]))
+            let completion = expectation(description: "Redirect refused")
+            BareumCLI.LocalOnly().urlSession(session, task: task, willPerformHTTPRedirection: response,
+                                             newRequest: URLRequest(url: target)) { request in
+                XCTAssertNil(request)
+                completion.fulfill()
+            }
+            wait(for: [completion], timeout: 1)
+        }
     }
 
     func testRootCannotReachCredentialCommands() throws {
@@ -289,6 +350,29 @@ final class BareumCLITests: XCTestCase {
         XCTAssertEqual(paths, ["/api/status", BareumStatus.path])
     }
 
+    func testOpenGateWithTailnetDisabledHidesOnlyTheTailnetURL() throws {
+        try prepare()
+        gate.tailnetEnabled = false
+        XCTAssertEqual(cli.execute(["url"]), 1)
+        XCTAssertEqual(errors, ["Error: Tailscale HTTPS URL is not ready yet."])
+        XCTAssertTrue(output.isEmpty)
+        for command in ["status", "start"] {
+            output = []
+            XCTAssertEqual(cli.execute([command]), 0)
+            XCTAssertTrue(output.contains("URL:      (unavailable)"))
+            XCTAssertTrue(output.contains("  - " + lan + "/t/" + sample))
+            XCTAssertFalse(output.joined().contains(address))
+        }
+    }
+
+    func testRunningStatusShowsLoginApprovalInsteadOfOff() throws {
+        try prepare(login: false)
+        cli.bareum.loginStatus = { .requiresApproval }
+        XCTAssertEqual(cli.execute(["status"]), 0)
+        XCTAssertTrue(output.contains("Launch at Login: requires approval"))
+        XCTAssertFalse(output.contains("Launch at Login: off"))
+    }
+
     func testOfflineStatusShowsApprovalAndFiltersStartupErrors() throws {
         try prepare()
         details = .notRunning
@@ -301,16 +385,51 @@ final class BareumCLITests: XCTestCase {
         XCTAssertFalse(errors.joined().uppercased().contains(sample))
     }
 
-    func testDirectErrorsAndLegacyTokensDoNotReachErrorText() throws {
-        try prepare()
-        XCTAssertNil(BareumCLI.publicError("Failure abcdef123456", code: "ABCDEF123456"))
-        XCTAssertNil(BareumCLI.publicError("Failure " + sample.lowercased(), code: sample))
+    func testKnownCodesAreRedactedWithoutDroppingErrorDetails() {
+        XCTAssertEqual(BareumCLI.publicError("Failure abcdef123456", code: "ABCDEF123456"), "Failure [redacted]")
+        XCTAssertEqual(BareumCLI.publicError("Failure a3k-9m7", code: sample), "Failure [redacted]")
+        XCTAssertEqual(BareumCLI.publicError("Failure /t/aoL KM7", code: "A01KM7"), "Failure /t/[redacted]")
         XCTAssertEqual(BareumCLI.publicError("Port in use", code: sample), "Port in use")
-        let body = try JSONSerialization.data(withJSONObject: ["error": "Failure " + sample.lowercased()])
+    }
+
+    func testDirectAndDisplayErrorsPreserveDetailsAndRedactCodes() throws {
+        try prepare()
+        let status = details
         let gateData = try JSONEncoder().encode(gate)
-        cli.request = { _, path, _, _ in path == BareumStatus.path ? .response(200, gateData) : .response(400, body) }
-        XCTAssertEqual(cli.execute(["direct", "on"]), 1)
-        XCTAssertFalse(errors.joined().uppercased().contains(sample))
+        let cases = [
+            ("Port in use on server", "Port in use on server"),
+            ("Failure (" + sample.lowercased() + ")", "Failure ([redacted])"),
+            ("Failure " + lan + "/t/legacy-example?token=another-example&retry=1",
+             "Failure " + lan + "/t/[redacted]?token=[redacted]&retry=1")
+        ]
+        for (message, expected) in cases {
+            let body = try JSONSerialization.data(withJSONObject: ["error": message])
+            cli.request = { _, path, _, _ in
+                if path == BareumStatus.path { return .response(200, gateData) }
+                if path == "/api/status" { return status }
+                return .response(400, body)
+            }
+            for args in [["direct", "on"], ["display", "add"], ["display", "remove"]] {
+                errors = []
+                XCTAssertEqual(cli.execute(args), 1)
+                XCTAssertEqual(errors, ["Error: " + expected])
+            }
+        }
+    }
+
+    func testStatusAndURLKeepErrorDetailsWithoutAKnownCode() throws {
+        try prepare()
+        let body: [String: Any] = ["localSettings": true, "networkError": "Port in use",
+                                   "displayError": "Failed with ABCDEF", "lastSessionError": "Session stopped"]
+        details = .response(200, try JSONSerialization.data(withJSONObject: body))
+        cli.discoverPeers = { ([], "Could not read peers") }
+        XCTAssertEqual(cli.execute(["url"]), 1)
+        XCTAssertEqual(errors, ["Error: Port in use"])
+        XCTAssertEqual(cli.execute(["status"]), 0)
+        XCTAssertTrue(output.contains("  - Port in use"))
+        XCTAssertTrue(output.contains("LastError: Session stopped"))
+        XCTAssertTrue(output.contains("DisplayErr: Failed with [redacted]"))
+        XCTAssertTrue(output.contains("Peers:    unavailable (Could not read peers)"))
     }
 
     func testOfflineDirectOffAndUnreadableSettings() throws {

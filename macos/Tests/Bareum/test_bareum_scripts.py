@@ -110,6 +110,14 @@ class BareumScripts(unittest.TestCase):
         self.assertFalse(app.exists())
         self.assertEqual(len(list((self.root / "trash").glob("*/" + installer.APP_NAME))), 1)
 
+    def test_uninstall_121_with_false_marker_stops_before_running_commands(self):
+        app = self.make_app("unsupported", "--options", "runtime", version="1.2.1", marker=False)
+        with self.assertRaisesRegex(ValueError, "does not support safe uninstall"):
+            self.uninstall(app)
+        self.assertEqual(self.log.read_text(), "")
+        self.assertTrue(app.exists())
+        self.assertFalse((self.root / "trash").exists())
+
     def test_uninstall_rejects_root_before_running_any_command(self):
         app = self.make_app("root", "--options", "runtime")
         for uid in ("getuid", "geteuid"):

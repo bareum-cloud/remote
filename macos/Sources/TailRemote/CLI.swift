@@ -254,8 +254,9 @@ struct TailRemoteCLI { // Bareum
             return 0
 
         case .remove: // Bareum
+            let status = fetchStatus() // Bareum
             var virtualID: String?
-            if let status = fetchStatus() {
+            if let status { // Bareum
                 for d in dictsVal(status, "displays") where boolVal(d, "isVirtual") {
                     virtualID = rawStr(d, "id")
                     break
@@ -266,7 +267,7 @@ struct TailRemoteCLI { // Bareum
             }
             let result = request("DELETE", "/api/displays/" + id, nil, 5) // Bareum
             guard case .response(let code, _) = result, code == 200 else {
-                return failRequest(result, fallback: "Could not remove virtual display.")
+                return failRequest(result, fallback: "Could not remove virtual display.", status: status) // Bareum
             }
             out("Display:  removed") // Bareum
             return 0
@@ -542,7 +543,7 @@ struct TailRemoteCLI { // Bareum
     private func emitPeers(stream: UnsafeMutablePointer<FILE>, sharing: BareumCLI.Sharing?) { // Bareum
         let peers = discoverPeers?() ?? discoverPeerLines() // Bareum
         if let error = peers.error, !error.isEmpty {
-            let detail = sharing?.publicError(error).map { " (" + $0 + ")" } ?? "" // Bareum
+            let detail = (sharing.map { $0.publicError(error) } ?? BareumCLI.publicError(error)).map { " (" + $0 + ")" } ?? "" // Bareum
             writeLine("Peers:    unavailable" + detail, stream) // Bareum
         } else if peers.lines.isEmpty {
             writeLine("Peers:    none", stream) // Bareum
@@ -663,9 +664,9 @@ struct TailRemoteCLI { // Bareum
     }
 
     @inline(never)
-    private func failRequest(_ result: LocalRequestResult, fallback: UnsafePointer<CChar>) -> Int32 { // Bareum
-        if case .transportError(let msg) = result { return fail(msg) }
-        if case .response(_, let data) = result, let err = extractError(data) { return fail(err) }
+    private func failRequest(_ result: LocalRequestResult, fallback: UnsafePointer<CChar>, status: NSDictionary? = nil) -> Int32 { // Bareum
+        if case .transportError(let msg) = result, let err = BareumCLI.publicError(msg, status: status) { return fail(err) } // Bareum
+        if case .response(_, let data) = result, let err = BareumCLI.publicError(extractError(data), status: status) { return fail(err) } // Bareum
         return failC(fallback)
     }
 
