@@ -1,19 +1,19 @@
 분류	파일	값	건수	까닭
 app-name	macos/Sources/TailRemote/Bareum/BareumIdentity.swift	"TailRemote"	1	함께 실행되는 TailRemote의 이름과 접속 안내를 창과 메뉴 및 상태에 표시
 shared	macos/Sources/TailRemote/App.swift	com.reddawn.tailremote.path-monitor	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
-shared	macos/Sources/TailRemote/Bareum/BareumIdentity.swift	17581	1	번역 치환, 원본 감지, LAN 포트 거절에 쓰는 한 곳
-shared	macos/Sources/TailRemote/Bareum/BareumIdentity.swift	7443	1	번역 치환, 원본 감지, LAN 포트 거절에 쓰는 한 곳
+shared	macos/Sources/TailRemote/Bareum/BareumIdentity.swift	17581	1	번역 치환, TailRemote 감지, LAN 포트 거절에 쓰는 한 곳
+shared	macos/Sources/TailRemote/Bareum/BareumIdentity.swift	7443	1	번역 치환, TailRemote 감지, LAN 포트 거절에 쓰는 한 곳
 shared	macos/Sources/TailRemote/Bareum/BareumIdentity.swift	7444	1	LAN 포트로 고르지 못하게 거절
-shared	macos/Sources/TailRemote/Bareum/BareumOriginalPresence.swift	/var/run/tailremote/input.sock	1	원본이 살아 있는지 읽기 전용으로 확인
-shared	macos/Sources/TailRemote/Bareum/BareumOriginalPresence.swift	com.reddawn.tailremote	1	원본이 살아 있는지 읽기 전용으로 확인
+shared	macos/Sources/TailRemote/Bareum/BareumOriginalPresence.swift	/var/run/tailremote/input.sock	1	TailRemote가 실행 중인지 읽기 전용으로 확인
+shared	macos/Sources/TailRemote/Bareum/BareumOriginalPresence.swift	com.reddawn.tailremote	1	TailRemote가 실행 중인지 읽기 전용으로 확인
 shared	macos/Sources/TailRemote/Media/TailRTCBackend.swift	com.reddawn.tailremote	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
 shared	macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	com.reddawn.tailremote.daemon	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
 shared	macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	com.reddawn.tailremote.daemon.accept	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
 shared	macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	com.reddawn.tailremote.daemon.client	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
 shared	macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	com.reddawn.tailremote.daemon.console-monitor	2	진단용 큐, 로그 또는 시스템 변경 알림의 이름
 shared	macos/Sources/TailRemote/TailHTTP.swift	com.reddawn.tailremote.http.fileio	1	진단용 큐, 로그 또는 시스템 변경 알림의 이름
-shared	macos/Sources/TailRemote/UI/AppLanguageStrings.swift	17581	18	번역의 원본 포트를 제품 포트로 치환
-shared	macos/Sources/TailRemote/UI/AppLanguageStrings.swift	7443	18	번역의 원본 포트를 제품 포트로 치환
+shared	macos/Sources/TailRemote/UI/AppLanguageStrings.swift	17581	18	번역의 TailRemote 포트를 제품 포트로 치환
+shared	macos/Sources/TailRemote/UI/AppLanguageStrings.swift	7443	18	번역의 TailRemote 포트를 제품 포트로 치환
 url	macos/Sources/RTCAudioDeviceSupport/include/RTCAudioDevice.h	github.com	1	소스 주석의 공개 출처
 url	macos/Sources/TailRemote/PeerDiscovery.swift	github.com	1	소스 주석의 공개 출처
 url	macos/Sources/TailRemote/TSAccess.swift	127.0.0.1	1	이 컴퓨터의 루프백
@@ -24,16 +24,16 @@ url	macos/Sources/TailRemote/UI/HubShareCards.swift	login.tailscale.com	1	Tailsc
 url	macos/Sources/TailRemote/UI/UITestHarness.swift	fuzz.example	1	시험용 예약 호스트
 url	macos/Sources/TailRemote/UI/UITestHarness.swift	smoke-mac.example	1	시험용 예약 호스트
 url	web/display-switcher.js	www.w3.org	1	SVG 이름 공간
-url	web/i18n.js	dl.tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
-url	web/i18n.js	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
-url	web/i18n/de.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
-url	web/i18n/es.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
-url	web/i18n/fr.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
-url	web/i18n/ja.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
-url	web/i18n/ko.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
-url	web/i18n/pt.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
-url	web/i18n/zh-Hans.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
-url	web/i18n/zh-Hant.json	tailremote.com	1	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n.js	dl.tailremote.com	1	TailRemote 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n.js	tailremote.com	1	TailRemote 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/de.json	tailremote.com	1	TailRemote 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/es.json	tailremote.com	1	TailRemote 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/fr.json	tailremote.com	1	TailRemote 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/ja.json	tailremote.com	1	TailRemote 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/ko.json	tailremote.com	1	TailRemote 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/pt.json	tailremote.com	1	TailRemote 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/zh-Hans.json	tailremote.com	1	TailRemote 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/i18n/zh-Hant.json	tailremote.com	1	TailRemote 웹 소스에만 남기며 꾸린 사본에서는 치환
 url	web/icon.svg	www.w3.org	1	SVG 이름 공간
-url	web/overlay.js	tailremote.com	2	원본 웹 소스에만 남기며 꾸린 사본에서는 치환
+url	web/overlay.js	tailremote.com	2	TailRemote 웹 소스에만 남기며 꾸린 사본에서는 치환
 url	web/panels.js	www.w3.org	1	SVG 이름 공간

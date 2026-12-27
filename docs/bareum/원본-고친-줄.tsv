@@ -1,13 +1,13 @@
 파일	추가	제거	까닭
 macos/Sources/TailRemote/AITroubleshoot.swift	1	1	도움말 URL 설정
 macos/Sources/TailRemote/App.swift	58	41	서버 시작과 끝에 관문을 연결하고 게시 전 준비 및 테일넷 확인, 끈 테일넷과 읽지 못한 설정의 게시 제거, 종료할 때 게시 제거, 끝나는 중인 앱 기다리기, 내려받기 직전 접속 확인, 자동 로그인 등록 제거, 메뉴 상태 연결
-macos/Sources/TailRemote/CLI.swift	249	244	TailRemote 명령과 상태 출력 복원, 같은 사용자만 코드 표시, TailRemote와 로그인 상태 추가, 제거용 명령과 종료 대기 유지
-macos/Sources/TailRemote/DirectNetwork.swift	9	12	LAN 기본 포트와 설정 경로, 원본 포트 거절, 읽지 못한 설정 구분과 사본, 코드 저장 때 세대 번호 갱신
+macos/Sources/TailRemote/CLI.swift	230	277	TailRemote 명령과 상태 출력, 로컬 요청 보호와 관문 확인, 로그인 상태와 제거 명령, 종료 대기
+macos/Sources/TailRemote/DirectNetwork.swift	9	12	LAN 기본 포트와 설정 경로, TailRemote 포트 거절, 읽지 못한 설정 구분과 사본, 코드 저장 때 세대 번호 갱신
 macos/Sources/TailRemote/DirectNetworkBonjour.swift	6	4	광고 차단을 테일넷 게시와 분리
 macos/Sources/TailRemote/HostController.swift	9	5	처리 직전 접속 확인, 설정 대기열의 저장 우선 처리, 메모리 갱신과 LAN 오류 분리, 로컬 조회 및 맞조작 응답
 macos/Sources/TailRemote/HostControllerRoutes.swift	4	3	상태에 제품과 입력 기능 표시, LAN 세션 코드 확인
 macos/Sources/TailRemote/Media/MediaEngine.swift	7	0	세션 교체 통지 뒤 닫는 호출 한 줄과, 배포본에 들어가지 않는 시험용 캡처 건너뛰기 여섯 줄
-macos/Sources/TailRemote/NonModalAlert.swift	3	3	오류 알림에 공통 원격 차단과 원본 확인 결과 표시
+macos/Sources/TailRemote/NonModalAlert.swift	3	3	오류 알림에 공통 원격 차단과 TailRemote 확인 결과 표시
 macos/Sources/TailRemote/PeerDiscovery.swift	4	4	기기 표시 대조, 이름 없는 응답 시험과 맞조작 판정 연결
 macos/Sources/TailRemote/Platform/PlatformDisplays.swift	3	3	설정과 가상 화면 이름 및 식별값
 macos/Sources/TailRemote/Platform/PlatformInput.swift	3	0	세션마다 Caps Lock 누름 및 해제 처리
@@ -30,14 +30,14 @@ macos/Sources/TailRemote/UpdaterTypes.swift	1	1	업데이트 대상 번들 식�
 macos/Sources/VirtualDisplay/TVVirtualMonitor.m	4	4	고정 가상 화면 식별값을 호출 인자로 받음
 macos/Sources/VirtualDisplay/include/TVVirtualMonitor.h	1	1	가상 화면 식별값 인자 선언
 macos/Tests/HostHTTPServerTests/DirectBonjourTests.swift	2	2	새 Bonjour 이름 검사
-macos/Tests/HostHTTPServerTests/DirectSameDeviceTests.swift	1	0	원본 서버 동작 선택
-macos/Tests/HostHTTPServerTests/DirectShortTokenTests.swift	4	6	원본 동작 선택, 보조 IP를 IPv6 루프백으로 바꾸고 예약도 루프백으로 한정
-macos/Tests/HostHTTPServerTests/HostHTTPServerTests.swift	5	1	원본 동작 선택, 임시 포트 예약을 루프백으로 한정
-macos/Tests/HostHTTPServerTests/PeersAuthTests.swift	1	0	원본 서버 동작 선택
-macos/Tests/HostHTTPServerTests/TSAccessTUNTests.swift	1	1	원본의 TUN 오류 화면 시험에 원격 허용 상태를 명시
+macos/Tests/HostHTTPServerTests/DirectSameDeviceTests.swift	1	0	TailRemote 서버 동작 선택
+macos/Tests/HostHTTPServerTests/DirectShortTokenTests.swift	4	6	TailRemote 동작 선택, 보조 IP를 IPv6 루프백으로 바꾸고 예약도 루프백으로 한정
+macos/Tests/HostHTTPServerTests/HostHTTPServerTests.swift	5	1	TailRemote 동작 선택, 임시 포트 예약을 루프백으로 한정
+macos/Tests/HostHTTPServerTests/PeersAuthTests.swift	1	0	TailRemote 서버 동작 선택
+macos/Tests/HostHTTPServerTests/TSAccessTUNTests.swift	1	1	TailRemote의 TUN 오류 화면 시험에 원격 허용 상태를 명시
 macos/Tests/HostHTTPServerTests/TSAccessTests.swift	10	8	포트 및 진단 문구 시험 기대값
-macos/Tests/HostHTTPServerTests/Tailnet/HostHTTPServerServeAvailabilityTests.swift	1	0	원본 서버 동작 선택
-macos/Tests/HostHTTPServerTests/Tailnet/LocalManagementAuthTests.swift	1	0	원본 서버 동작 선택
+macos/Tests/HostHTTPServerTests/Tailnet/HostHTTPServerServeAvailabilityTests.swift	1	0	TailRemote 서버 동작 선택
+macos/Tests/HostHTTPServerTests/Tailnet/LocalManagementAuthTests.swift	1	0	TailRemote 서버 동작 선택
 macos/Tests/HostHTTPServerTests/Tailnet/TSAccessServeResilienceTests.swift	2	2	새 포트로 Serve 모형 시험
-macos/Tests/HostHTTPServerTests/UI/StatusBadgeAppearanceTests.swift	1	1	원본의 준비 상태 밝기 시험에 원격 허용 상태를 명시
+macos/Tests/HostHTTPServerTests/UI/StatusBadgeAppearanceTests.swift	1	1	TailRemote의 준비 상태 밝기 시험에 원격 허용 상태를 명시
 macos/Tests/HostHTTPServerTests/UpdaterMenuTests.swift	5	2	시험 전용 업데이트 URL

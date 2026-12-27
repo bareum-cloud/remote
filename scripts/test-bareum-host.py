@@ -38,7 +38,7 @@ def original_changes():
 def check_marks():
     expected = "\n".join("\t".join(row.split("\t")[:3]) for row in
                          (DOCS / "원본-고친-줄.tsv").read_text().splitlines()[1:]) + "\n"
-    assert original_changes() == expected, "원본 줄 수 표가 실제 변경과 다릅니다."
+    assert original_changes() == expected, "TailRemote 변경 줄 수 표가 실제 변경과 다릅니다."
     diff = git("diff", "--no-ext-diff", "--unified=0", "--diff-filter=M", UPSTREAM,
                "--", "macos/Sources", "macos/Tests")
     path = ""
@@ -70,7 +70,7 @@ def source_inventory():
             assert "useUpstreamBehavior" not in text, f"시험 전용 호출이 남았습니다. {rel}"
             if rel.startswith(SOURCE):
                 assert not re.search(r'\btailremote\s+(?:start|stop|status|url|update|display|direct|wake|--help)\b',
-                                     text), f"원본 명령 안내가 남았습니다. {rel}"
+                                     text), f"TailRemote 명령 안내가 남았습니다. {rel}"
             for group, pattern in patterns.items():
                 if group == "app-name" and not rel.startswith(SOURCE + "TailRemote/Bareum/"):
                     continue
@@ -119,19 +119,33 @@ def check_cli_contract():
 
 
 def check_uninstall_command_support():
-    for version, marker, expected in [("1.2.0", None, True), ("1.2.1", None, True),
-                                       ("9.0.0", True, True), ("9.0.0", False, False),
-                                       ("9.0.0", None, False)]:
+    app = Path("fixture.app")
+    both = "bareum-remote unpublish\nbareum-remote login-off"
+    for version, marker, usage, result, expected in [
+        ("1.2.0", None, "bareum-remote unpublish", 0, False),
+        ("1.2.0", None, both, 0, True),
+        ("1.2.1", True, "", 0, True),
+        ("1.2.1", None, "", 0, False),
+        ("9.0.0", False, both, 0, False),
+        ("9.0.0", None, both, 1, False),
+        ("9.0.0", None, both + "-other", 0, False),
+    ]:
         info = {"CFBundleShortVersionString": version}
         if marker is not None:
             info["BareumUninstallCommands"] = marker
-        with patch.object(INSTALLATION.subprocess, "run", side_effect=AssertionError("앱을 실행했습니다.")):
+        with patch.object(INSTALLATION.subprocess, "run", return_value=subprocess.CompletedProcess(
+                [], result, stdout=usage)) as run:
             try:
-                INSTALLATION.require_uninstall_commands(info)
+                INSTALLATION.require_uninstall_commands(app, info)
             except ValueError:
                 assert not expected, info
             else:
                 assert expected, info
+            if marker is None:
+                assert run.call_count == 1
+                assert run.call_args.args[0] == [str(app / INSTALLATION.EXECUTABLE), "--help"]
+            else:
+                run.assert_not_called()
 
 
 def check_virtual_display():

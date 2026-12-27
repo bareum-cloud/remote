@@ -111,24 +111,34 @@ final class BareumCLITests: XCTestCase {
         }
     }
 
-    func testStatusAndDirectRepliesRequireLocalKeyEvenWithRootEnvironmentOverride() throws {
-        for path in [BareumStatus.path, "/api/status", "/api/direct"] {
-            var request = URLRequest(url: try XCTUnwrap(URL(string: TSAccess.localURL.absoluteString + path)))
-            XCTAssertFalse(BareumCLI.authorize(&request, key: nil))
-            let key = LocalKeyStore.generateKey()
-            XCTAssertTrue(BareumCLI.authorize(&request, key: key))
-            XCTAssertEqual(request.value(forHTTPHeaderField: LocalKeyStore.headerName), key)
-            XCTAssertFalse(BareumCLI.authorize(&request, key: key, root: true))
-            XCTAssertNil(BareumCLI.session(for: path).configuration.urlCache)
-            XCTAssertNil(BareumCLI.session(for: path).configuration.urlCredentialStorage)
+    func testEveryLocalRequestRequiresAKeyAndUsesOnlyTheLocalHost() throws {
+        for path in [BareumStatus.path, "/api/status", "/api/direct", "/api/displays", "/api/displays/1",
+                     "/api/update/check", "/api/update/install", "/future/path"] {
+            let url = try XCTUnwrap(BareumCLI.localURL(path))
+            XCTAssertEqual(url.absoluteString, TSAccess.localURL.absoluteString + path)
+            guard case .notRunning = BareumCLI.localRequest("GET", path, nil, 1, readKey: { nil }) else {
+                return XCTFail(path)
+            }
         }
+        for path in ["@host.example/api", "//host.example/path", "http://host.example/", ":5000/"] {
+            XCTAssertNil(BareumCLI.localURL(path))
+            guard case .transportError = BareumCLI.localRequest("GET", path, nil, 1, readKey: { XCTFail(); return nil })
+                else { return XCTFail(path) }
+        }
+        let config = BareumCLI.localConfiguration
+        XCTAssertNil(config.urlCache)
+        XCTAssertNil(config.urlCredentialStorage)
+        XCTAssertNil(config.httpCookieStorage)
+        XCTAssertEqual(config.requestCachePolicy, .reloadIgnoringLocalCacheData)
+        XCTAssertEqual(config.connectionProxyDictionary?.isEmpty, true)
     }
 
     func testRootCannotReachCredentialCommands() throws {
         try prepare()
         cli.bareum.root = true
         cli.isRunning = { XCTFail(); return true }
-        for args in [["status"], ["start"], ["direct", "on"], ["direct", "rotate-token"]] {
+        for args in [["status"], ["start"], ["url"], ["update"], ["display", "add"], ["display", "remove"],
+                     ["direct", "on"], ["direct", "off"], ["direct", "rotate-token"]] {
             XCTAssertEqual(cli.execute(args), 1)
         }
         XCTAssertTrue(paths.isEmpty && output.isEmpty)
@@ -144,7 +154,9 @@ final class BareumCLITests: XCTestCase {
         var launches = 0
         cli.isRunning = { false }
         cli.launch = { launches += 1; return 0 }
+        let gateData = try JSONEncoder().encode(gate)
         cli.request = { _, path, _, _ in
+            if path == BareumStatus.path { return .response(200, gateData) }
             XCTAssertEqual(path, "/api/status")
             return replies.isEmpty ? .notRunning : replies.removeFirst()
         }
@@ -174,10 +186,12 @@ final class BareumCLITests: XCTestCase {
     func testManagementArgumentsOutputsAndExitValues() throws {
         try prepare()
         let reply = details
+        let gateData = try JSONEncoder().encode(gate)
         var requests = [String]()
         cli.request = { method, path, body, _ in
             requests.append(method + " " + path)
             switch (method, path) {
+            case ("GET", BareumStatus.path): return .response(200, gateData)
             case ("GET", "/api/status"): return reply
             case ("POST", "/api/displays"):
                 XCTAssertEqual(body, Data(#"{"width":800,"height":600,"hiDPI":true}"#.utf8))
@@ -216,7 +230,9 @@ final class BareumCLITests: XCTestCase {
             }
         }
         XCTAssertEqual(requests, ["POST /api/displays", "GET /api/status", "DELETE /api/displays/fixture",
-                                  "POST /api/direct", "POST /api/direct", "POST /api/direct"])
+                                  "POST /api/direct", "GET " + BareumStatus.path,
+                                  "POST /api/direct", "GET " + BareumStatus.path,
+                                  "POST /api/direct", "GET " + BareumStatus.path])
     }
 
     func testOfflineDirectSavesSettingsWithoutPrintingCode() throws {
@@ -230,6 +246,85 @@ final class BareumCLITests: XCTestCase {
         XCTAssertEqual(saved, DirectNetworkConfig(enabled: true, port: 5000, token: sample))
         XCTAssertEqual(output.first, "Direct:   enabled (port 5000; starts on next `bareum-remote start`)")
         XCTAssertFalse((output + errors).joined().contains(sample))
+    }
+
+    func testAllSharingCommandsFailClosedForBlockedUnreadableAndUnavailableGates() throws {
+        try prepare()
+        let reply = details
+        let lanReply = try JSONSerialization.data(withJSONObject: ["enabled": true, "urls": [lan + "/t/" + sample]])
+        let cases: [(BareumStatus?, String)] = [
+            (BareumStatus(server: .listening, remoteBlocked: true), "blocked"),
+            (BareumStatus(server: .listening, remoteBlocked: false, needsReview: true), "read settings"),
+            (BareumStatus(server: .starting, remoteBlocked: false), "not ready"),
+            (nil, "verify remote access")
+        ]
+        for (state, reason) in cases {
+            let gateData = try state.map { try JSONEncoder().encode($0) }
+            cli.request = { _, path, _, _ in
+                if path == BareumStatus.path { return .response(200, gateData ?? Data("{}".utf8)) }
+                if path == "/api/direct" { return .response(200, lanReply) }
+                return reply
+            }
+            for args in [["status"], ["start"], ["url"], ["direct", "on"], ["direct", "rotate-token"]] {
+                output = []
+                errors = []
+                XCTAssertEqual(cli.execute(args), args == ["url"] ? 1 : 0)
+                let text = (output + errors).joined()
+                XCTAssertTrue(text.contains(reason))
+                XCTAssertFalse(text.contains(address) || text.contains(lan) || text.contains(sample))
+                XCTAssertFalse(text.contains("Status:   Ready"))
+                if args == ["status"] {
+                    let peers = try XCTUnwrap(output.firstIndex(of: "Peers:    none"))
+                    XCTAssertTrue(output.dropFirst(peers + 1).first?.hasPrefix("TailRemote:") == true || state == nil)
+                    let login = try XCTUnwrap(output.firstIndex(of: "Launch at Login: on"))
+                    XCTAssertEqual(output.dropFirst(login + 1).first, "\nAction required:")
+                }
+            }
+        }
+    }
+
+    func testFirstStartCheckStillAcceptsEmptyURL() throws {
+        try prepare(url: "")
+        XCTAssertEqual(cli.execute(["start"]), 0)
+        XCTAssertEqual(paths, ["/api/status", BareumStatus.path])
+    }
+
+    func testOfflineStatusShowsApprovalAndFiltersStartupErrors() throws {
+        try prepare()
+        details = .notRunning
+        cli.bareum.loginStatus = { .requiresApproval }
+        cli.startupError = { [sample] in "Failed " + sample.lowercased() }
+        XCTAssertEqual(cli.execute(["status"]), 1)
+        XCTAssertEqual(errors.prefix(3), ["Status:   Not running", "Peers:    none", "Launch at Login: requires approval"])
+        cli.launchWait = .zero
+        XCTAssertEqual(cli.execute(["start"]), 1)
+        XCTAssertFalse(errors.joined().uppercased().contains(sample))
+    }
+
+    func testDirectErrorsAndLegacyTokensDoNotReachErrorText() throws {
+        try prepare()
+        XCTAssertNil(BareumCLI.publicError("Failure abcdef123456", code: "ABCDEF123456"))
+        XCTAssertNil(BareumCLI.publicError("Failure " + sample.lowercased(), code: sample))
+        XCTAssertEqual(BareumCLI.publicError("Port in use", code: sample), "Port in use")
+        let body = try JSONSerialization.data(withJSONObject: ["error": "Failure " + sample.lowercased()])
+        let gateData = try JSONEncoder().encode(gate)
+        cli.request = { _, path, _, _ in path == BareumStatus.path ? .response(200, gateData) : .response(400, body) }
+        XCTAssertEqual(cli.execute(["direct", "on"]), 1)
+        XCTAssertFalse(errors.joined().uppercased().contains(sample))
+    }
+
+    func testOfflineDirectOffAndUnreadableSettings() throws {
+        try prepare()
+        cli.isRunning = { false }
+        cli.request = { _, _, _, _ in .notRunning }
+        cli.loadDirect = { [sample] in DirectNetworkConfig(enabled: true, token: sample) }
+        cli.saveDirect = { XCTAssertFalse($0.enabled) }
+        XCTAssertEqual(cli.execute(["direct", "off"]), 0)
+        XCTAssertEqual(output, ["Direct:   disabled (port 7454)"])
+        cli.loadDirect = { throw BareumAccessError.needsReview }
+        cli.saveDirect = { _ in XCTFail() }
+        XCTAssertEqual(cli.execute(["direct", "on"]), 1)
+        XCTAssertTrue(errors.joined().contains("read settings"))
     }
 
     func testOnlyUninstallCommandsAreHiddenAndUpdateExplainsMissingURL() throws {

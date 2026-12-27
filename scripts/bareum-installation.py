@@ -53,12 +53,29 @@ If it was deleted, remove {PACKAGE.NAME} in System Settings > General > Login It
 Then check `tailscale serve status`. Only if port 7453 still points to 127.0.0.1:17591, run `tailscale serve --https=7453 off`."""
 
 
-def require_uninstall_commands(info):
-    # 모르는 인자를 받은 예전 앱은 창을 열 수 있어 서명된 꾸러미 정보만 읽는다.
-    supported = info.get("BareumUninstallCommands")
-    if supported is True or (supported is None and info.get("CFBundleShortVersionString") in {"1.2.0", "1.2.1"}):
-        return
-    raise ValueError("This app does not support safe uninstall. Install the current version, then uninstall it.")
+def require_uninstall_user():
+    if os.getuid() == 0 or os.geteuid() == 0:
+        raise ValueError("Cannot uninstall as root. Run as the user who registered Launch at Login.")
+
+
+def require_uninstall_commands(app, info):
+    # 서명된 지원 표시가 없는 꾸러미만 예전 도움말에서 명령을 확인한다.
+    if "BareumUninstallCommands" in info:
+        if info["BareumUninstallCommands"] is True:
+            return
+        raise ValueError("This bundle does not support safe uninstall. Install the current version first.")
+    try:
+        help_result = subprocess.run([str(app / EXECUTABLE), "--help"], capture_output=True,
+                                     text=True, timeout=10)
+    except (OSError, UnicodeError, subprocess.TimeoutExpired) as error:
+        raise ValueError("Could not read the app's help to verify uninstall commands.") from error
+    if help_result.returncode != 0:
+        raise ValueError("The app's help command failed. Could not verify uninstall commands.")
+    rows = (line.split() for line in help_result.stdout.splitlines())
+    commands = {row[1] for row in rows if len(row) >= 2 and row[0] == COMMAND}
+    for command in ("unpublish", "login-off"):
+        if command not in commands:
+            raise ValueError(f"This app does not support {command}. Install the current version first.")
 
 
 def turn_off_login(app):
@@ -109,9 +126,10 @@ def install(source, app, link, application_dirs=None):
 
 
 def uninstall(app, link, trash):
+    require_uninstall_user()
     if not occupied(app):
         raise ValueError(NOT_INSTALLED)
-    require_uninstall_commands(require_host(app))
+    require_uninstall_commands(app, require_host(app))
     check = subprocess.run(["launchctl", "print", f"system/{PACKAGE.DAEMON}"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if check.returncode == 0:
@@ -150,6 +168,8 @@ def main():
         apps.mkdir(parents=True, exist_ok=True)
         bins.mkdir(parents=True, exist_ok=True)
     try:
+        if args.action == "uninstall":
+            require_uninstall_user()
         if not apps.is_dir():
             raise ValueError(NOT_INSTALLED)
         fd = os.open(apps / ".bareum-remote.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
