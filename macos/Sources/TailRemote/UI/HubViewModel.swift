@@ -726,7 +726,10 @@ final class HubViewModel {
 
     private var wakeFeedbackWork: [String: DispatchWorkItem] = [:]
 
-    func wake(peer: DesktopPeer) {
+    func wake(peer: DesktopPeer, // Bareum
+              send: @escaping @Sendable ([LANInterface], [DesktopPeer], String) throws -> WakeResult = { // Bareum
+                  try WakeOnLAN.wakeInterfaces($0, onlinePeers: $1, localDeviceName: $2) // Bareum
+              }) { // Bareum
         guard !peer.available, !peer.lan.isEmpty, !wakingPeerIDs.contains(peer.id) else { return }
         let peerID = peer.id
         let targetLANs = peer.lan
@@ -737,11 +740,7 @@ final class HubViewModel {
         wakeFeedbackWork[peerID]?.cancel()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let wakeResult = Result {
-                try WakeOnLAN.wakeInterfaces(
-                    targetLANs,
-                    onlinePeers: onlineSnapshot,
-                    localDeviceName: localName
-                )
+                try send(targetLANs, onlineSnapshot, localName) // Bareum
             }
             DispatchQueue.main.async {
                 guard let self else { return }

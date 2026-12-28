@@ -137,14 +137,86 @@ final class BareumStatusTests: XCTestCase {
             .appendingPathComponent("Sources/TailRemote")
     }
 
-    func testSourceStatusWritersMatchPresentationMatrix() throws {
+    @MainActor
+    func testPeerSubtitleWithAndWithoutLastSeenOrLatency() {
+        let lang = AppLanguage.shared
+        let offline = DesktopPeer(id: "peer", name: "Fixture", available: false)
+        let row = PeerRow(peer: offline, incoming: false, isConnecting: false,
+                          onConnect: { _ in }, onWake: { _ in }, onCopyURL: { _ in }, onOpenTroubleshooting: nil)
+        let seen = Date(timeIntervalSinceNow: -150)
+        let cases: [(DesktopPeer, String)] = [
+            (DesktopPeer(id: "peer", name: "Fixture", available: false, lastSeen: seen),
+             lang.t("devices.offline") + " · " + lang.relativeTime(from: seen)),
+            (offline, lang.t("devices.offline")),
+            (DesktopPeer(id: "peer", name: "Fixture", available: true, latencyMs: 23, viewing: true),
+             lang.t("devices.connected") + " · 23 ms"),
+            (DesktopPeer(id: "peer", name: "Fixture", available: true, viewing: true),
+             lang.t("devices.connected"))
+        ]
+        for (peer, subtitle) in cases {
+            row.update(peer: peer, incoming: false, isConnecting: false, lang: lang)
+            let expected = [peer.name, subtitle] + (peer.viewing ? [lang.t("devices.show")] : [])
+            XCTAssertEqual(visibleLabels(in: row.view).sorted(), expected.sorted())
+        }
+    }
+
+    @MainActor
+    func testWakeResultReplacesOfflineSubtitleUntilPeerIsOnline() async throws {
+        let lang = AppLanguage.shared
+        let lan = LANInterface(mac: "02:00:00:00:00:01", ip: "192.0.2.1", broadcast: "192.0.2.255", subnet: "192.0.2.0/24")
+        let peer = DesktopPeer(id: "peer", name: "Fixture", available: false, lan: [lan])
+        let row = PeerRow(peer: peer, incoming: false, isConnecting: false,
+                          onConnect: { _ in }, onWake: { _ in }, onCopyURL: { _ in }, onOpenTroubleshooting: nil)
+        for (failure, key) in [(nil, "devices.waking"), ("Not on subnet", "devices.wakeNoRelay"),
+                               ("Send failed", "devices.wakeFailed")] {
+            let model = HubViewModel(host: HostController(), onSyncTailnet: { _ in XCTFail() },
+                                     onOpenPeer: { _ in }, onPeersUpdated: { _ in }, readRecent: { [:] })
+            let finished = expectation(description: key)
+            model.onChange = { state in
+                if state.peerWakeFeedback[peer.id] != nil { finished.fulfill() }
+            }
+            model.wake(peer: peer) { interfaces, _, _ in
+                XCTAssertEqual(interfaces, [lan])
+                if let failure { throw NSError(domain: "Fixture", code: 1, userInfo: [NSLocalizedDescriptionKey: failure]) }
+                return WakeResult(mac: lan.mac, via: "Relay", relayed: true)
+            }
+            XCTAssertEqual(model.wakingPeerIDs, [peer.id])
+            await fulfillment(of: [finished], timeout: 1)
+            XCTAssertTrue(model.wakingPeerIDs.isEmpty)
+            let feedback = try XCTUnwrap(model.peerWakeFeedback[peer.id])
+            XCTAssertEqual(feedback, .init(message: lang.t(key), isError: failure != nil, detail: failure))
+            row.update(peer: peer, incoming: false, isConnecting: false, wakeFeedback: feedback, lang: lang)
+            XCTAssertTrue(visibleLabels(in: row.view).contains(lang.t(key)))
+            XCTAssertFalse(visibleLabels(in: row.view).contains(lang.t("devices.offline")))
+            let online = DesktopPeer(id: peer.id, name: peer.name, available: true)
+            row.update(peer: online, incoming: false, isConnecting: false, wakeFeedback: feedback, lang: lang)
+            XCTAssertTrue(visibleLabels(in: row.view).contains(lang.t("devices.online")))
+            XCTAssertFalse(visibleLabels(in: row.view).contains(lang.t(key)))
+        }
+    }
+
+    @MainActor
+    func testQuitItemsUseTheirOwnMenuTitles() throws {
+        let delegate = AppDelegate()
+        let tray = NSMenu()
+        delegate.menuNeedsUpdate(tray)
+        let main = try XCTUnwrap(AppDelegate.makeMainMenu().items.first?.submenu)
+        for (menu, key) in [(main, "menu.quit"), (tray, "menu.trayQuit")] {
+            let quit = try XCTUnwrap(menu.items.first { $0.action == #selector(NSApplication.terminate(_:)) })
+            XCTAssertEqual(quit.title, AppLanguage.t(key))
+            XCTAssertEqual(quit.keyEquivalent, "q")
+        }
+    }
+
+    func testStatusSourceInventory() throws {
         let source = sourceRoot()
         let files = try XCTUnwrap(FileManager.default.enumerator(at: source, includingPropertiesForKeys: nil))
         let auditedWriters = try NSRegularExpression(pattern:
             #"\bblockedText\(\.[A-Za-z]+|"#
             + #""(?:status|menu|share|direct|devices)\.[A-Za-z.]+"|\b(?:loginDisabledText|updatesDisabledText|alertText)\("#
             + #"|(?:Status:   (?:Not running|Ready|Action required)|Tailscale HTTPS URL is not ready yet)"#)
-        var found: [String: Int] = [:]
+        // 새 표시 경로와 사라진 키만 대조한다. 기기와 메뉴 문구는 위에서 실제 표시를 확인한다.
+        var found = Set<String>()
         for case let url as URL in files where url.pathExtension == "swift" {
             guard !["AppLanguageStrings.swift", "UITestHarness.swift"].contains(url.lastPathComponent) else { continue }
             let contents = try String(contentsOf: url, encoding: .utf8)
@@ -157,35 +229,27 @@ final class BareumStatusTests: XCTestCase {
             for match in auditedWriters.matches(in: contents, range: NSRange(contents.startIndex..., in: contents)) {
                 let range = try XCTUnwrap(Range(match.range, in: contents))
                 guard !contents[..<range.lowerBound].hasSuffix("func ") else { continue }
-                let key = String(contents[range])
-                found[key, default: 0] += 1
+                found.insert(String(contents[range]).trimmingCharacters(in: CharacterSet(charactersIn: "\"")))
             }
         }
-        var expected: [String: Int] = [
-            "Status:   Not running": 1, "Status:   Ready": 1, "Status:   Action required": 1,
-            "Tailscale HTTPS URL is not ready yet": 1,
+        var expected: Set<String> = [
+            "Status:   Not running", "Status:   Ready", "Status:   Action required",
+            "Tailscale HTTPS URL is not ready yet", "loginDisabledText(", "updatesDisabledText(", "alertText(",
+            "devices.connect", "devices.connected", "devices.controlling", "devices.emptyTitle",
+            "devices.errorTitle", "devices.looking", "devices.offline", "devices.online", "devices.show",
+            "devices.wake", "devices.wakeFailed", "devices.wakeNoRelay", "devices.waking",
+            "direct.active", "direct.inactive", "direct.noInterface", "direct.portApply", "direct.portHint",
+            "direct.portInvalid", "direct.portTitle", "direct.portTooltip", "direct.rotateHelp", "direct.title",
+            "menu.checkUpdates", "menu.connectTailscale", "menu.controlling", "menu.looking", "menu.noPeers",
+            "menu.open", "menu.quit", "menu.trayQuit", "menu.unavailable", "menu.updateAvailable",
+            "share.connecting", "share.copied", "share.copyLink", "share.scanOrCopy", "share.title",
+            "status.connected", "status.offline", "status.ready", "status.setupNeeded"
         ]
         for surface in [BareumStatus.Surface.lanCard, .tailscaleCard, .devices, .menuTitle, .alert] {
-            expected["blockedText(." + surface.rawValue] = 1
+            expected.insert("blockedText(." + surface.rawValue)
         }
-        let localizationUses = [
-            "devices.connect": 3, "devices.connected": 1, "devices.waking": 1, "devices.controlling": 1,
-            "devices.emptyTitle": 1, "devices.errorTitle": 1, "devices.looking": 1, "devices.offline": 2,
-            "devices.online": 1, "devices.show": 2, "devices.wake": 3,
-            "devices.wakeFailed": 1, "devices.wakeNoRelay": 1, "devices.wakeSentVia": 1,
-            "direct.active": 1, "direct.inactive": 1, "direct.noInterface": 1, "direct.portApply": 1,
-            "direct.portHint": 2, "direct.portInvalid": 1, "direct.portTitle": 3, "direct.portTooltip": 1,
-            "direct.rotateHelp": 2, "direct.title": 1, "menu.checkUpdates": 4, "menu.connectTailscale": 1,
-            "menu.controlling": 1, "menu.looking": 1, "menu.noPeers": 2,
-            "menu.open": 1, "menu.quit": 1, "menu.trayQuit": 1, "menu.unavailable": 1, "menu.updateAvailable": 2,
-            "share.connecting": 1, "share.copied": 4, "share.copyLink": 2, "share.scanOrCopy": 1, "share.title": 1,
-            "status.connected": 1, "status.offline": 1, "status.ready": 1, "status.setupNeeded": 1
-        ]
-        for (key, count) in localizationUses { expected["\"\(key)\""] = count }
-        expected["loginDisabledText("] = 2
-        expected["updatesDisabledText("] = 1
-        expected["alertText("] = 3
-        XCTAssertEqual(found, expected)
+        XCTAssertEqual(found.subtracting(expected).sorted(), [], "새 표시")
+        XCTAssertEqual(expected.subtracting(found).sorted(), [], "사라진 표시")
     }
 
     @MainActor
