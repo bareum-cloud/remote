@@ -125,7 +125,7 @@ final class BareumChrome: NSObject {
     func render(_ state: HubState, status: BareumStatus) {
         guard let owner else { return }
         let ko = state.languageCode == "ko"
-        var connections = BareumConnection.current(owner.model.bareumAccess)
+        var connections = state.bareumConnections
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
         if let sampleConnections { connections = sampleConnections }
         #endif

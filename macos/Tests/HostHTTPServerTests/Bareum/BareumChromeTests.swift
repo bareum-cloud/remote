@@ -41,7 +41,16 @@ final class BareumChromeTests: XCTestCase {
                                 XCTAssertEqual(line.fix, open && !blocked ? .require : nil)
                                 XCTAssertEqual(chrome.bar.title.stringValue, line.title)
                                 XCTAssertEqual(chrome.bar.sessions.isHidden, n == 0)
-                                XCTAssertEqual(chrome.bar.sessions.title, line.countTitle ?? "")
+                                let ko = state.languageCode == "ko"
+                                let button: String
+                                if n == 0 {
+                                    button = ""
+                                } else if blocked || open || missing {
+                                    button = ko ? "\(n)대 접속 중" : "\(n) connected"
+                                } else {
+                                    button = n == 1 ? (ko ? "끊기" : "Disconnect") : (ko ? "모두 보기" : "Show All")
+                                }
+                                XCTAssertEqual(chrome.bar.sessions.title, button)
                                 XCTAssertEqual(chrome.bar.fix.isHidden, !open || blocked)
                                 XCTAssertEqual(chrome.original.view.isHiddenOrHasHiddenAncestor, !original)
                                 XCTAssertEqual(chrome.notice.view.isHidden, !blocked)
@@ -99,6 +108,25 @@ final class BareumChromeTests: XCTestCase {
             }
             let one = BareumStatusLine(live, korean: ko, connections: UITestHarness.connections(1))
             check(one, .blue, "서재 MacBook Pro 접속 중 · 14:02 KST부터", "서재 MacBook Pro connected · since 14:02 KST")
+
+            for n in 0...2 {
+                let sessions = UITestHarness.connections(n)
+                let ready = BareumStatusLine(live, korean: ko, connections: sessions)
+                let readyTitles = ko ? [nil, "끊기", "모두 보기"] : [nil, "Disconnect", "Show All"]
+                XCTAssertEqual(ready.sessionButtonTitle, readyTitles[n])
+                let otherStates = [
+                    BareumStatusLine(failed, korean: ko, connections: sessions),
+                    BareumStatusLine(open, korean: ko, connections: sessions),
+                    BareumStatusLine(.init(), korean: ko, connections: sessions),
+                    BareumStatusLine(live, korean: ko, connections: sessions, permissions: 1),
+                    BareumStatusLine(live, korean: ko, connections: sessions, lan: true, lanFailed: true),
+                    BareumStatusLine(off, korean: ko, connections: sessions),
+                    BareumStatusLine(live, korean: ko, connections: sessions, online: false)
+                ]
+                for line in otherStates {
+                    XCTAssertEqual(line.sessionButtonTitle, n == 0 ? nil : (ko ? "\(n)대 접속 중" : "\(n) connected"))
+                }
+            }
         }
         let menu = NSMenu()
         let menus = BareumMenus(host: HostController(), show: {}, update: {}, connect: {})
@@ -107,6 +135,51 @@ final class BareumChromeTests: XCTestCase {
         let line = BareumStatusLine(failed, korean: AppLanguage.shared.resolvedCode == "ko")
         XCTAssertEqual(menu.items.first?.title, line.text)
         XCTAssertEqual(menu.items[1].title, line.original)
+    }
+
+    func testDisconnectUsesDisplayedSessionAndRefreshesAfterReplacement() throws {
+        _ = NSApplication.shared
+        let host = HostController()
+        let gate = BareumGateState()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("settings.json")
+        let access = BareumAccess(host: host, gate: gate, url: url, monitor: BareumStatusMonitor())
+        gate.install(.init())
+        gate.replace(.fresh().replacing(code: BareumAccess.newCode(replacing: "")))
+        let model = UITestHarness.model(host)
+        let live = BareumStatus(server: .listening, remoteBlocked: false, original: absent)
+        let bar = BareumStatusBar(actions: BareumActions(model: model, status: { live }, window: { nil }))
+        func add(_ id: String, ip: String) {
+            guard case .allowed(let admission) = gate.check(lane: .lan, ip: ip, login: nil,
+                                                           cookie: BareumLane.lan.digest(gate.credentials)) else {
+                return XCTFail("시험 세션이 거절되었습니다")
+            }
+            XCTAssertTrue(gate.complete(admission, session: .init(id: id, lane: .lan, ip: ip)))
+        }
+        var displayed: HubState?
+        model.onChange = { state in
+            displayed = state
+            bar.render(.init(live, korean: false, connections: state.bareumConnections))
+        }
+        add("a", ip: "192.0.2.1")
+        model.refreshLocal()
+        let initial = try XCTUnwrap(displayed)
+        XCTAssertEqual(bar.title.stringValue, "192.0.2.1 connected")
+        XCTAssertEqual(bar.sessions.title, "Disconnect")
+
+        access.disconnect("a")
+        add("b", ip: "192.0.2.2")
+        bar.sessions.performClick(nil)
+        XCTAssertEqual(gate.active().map(\.id), ["b"])
+        displayed = nil
+        model.refreshLocal()
+        let updated = try XCTUnwrap(displayed)
+        XCTAssertEqual(updated.connections, initial.connections)
+        XCTAssertEqual(updated.bareumConnections.map(\.id), ["b"])
+        XCTAssertEqual(bar.title.stringValue, "192.0.2.2 connected")
+
+        add("c", ip: "192.0.2.3")
+        bar.sessions.performClick(nil)
+        XCTAssertEqual(gate.active().map(\.id), ["c"])
     }
 
     func testConfirmationsCancelAndCommitFromEachControl() async throws {
@@ -172,6 +245,8 @@ final class BareumChromeTests: XCTestCase {
             for ko in [true, false] {
                 let alert = BareumActions.Confirmation.rotate.alert(korean: ko, count: n, required: n != 2)
                 XCTAssertEqual(alert.buttons.first?.title, ko ? "취소" : "Cancel")
+                XCTAssertTrue(alert.informativeText.contains(ko ? "코드가 들어 있는 LAN 링크 · QR"
+                                                                : "LAN links and QR codes that contain it"))
                 XCTAssertEqual(alert.informativeText.contains(ko ? "바로 끊깁니다" : "right away"), n != 0)
                 XCTAssertEqual(alert.informativeText.contains("Tailscale"), n == 2)
             }

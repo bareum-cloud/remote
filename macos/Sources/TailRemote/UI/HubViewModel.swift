@@ -16,6 +16,7 @@ struct HubState: Equatable {
     let launchAtLogin: Bool
     let lockScreenAccess: Bool
     let connections: Int
+    var bareumConnections: [BareumConnection] = [] // Bareum
     let peers: [DesktopPeer]
     let incomingPeerIDs: Set<String>
     let connectingPeerIDs: [String]
@@ -52,14 +53,14 @@ struct HubState: Equatable {
         Self.activeDirectIP(
             enabled: directEnabled, token: directToken,
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { BareumActions.lanURL(ip: $0, port: directPort) } // Bareum
+        ).map { DirectNetwork.shareURL(ip: $0, port: directPort, token: directToken) }
     }
 
     var directQRURL: String? {
         Self.activeDirectIP(
             enabled: directEnabled, token: directToken,
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { BareumActions.lanURL(ip: $0, port: directPort) } // Bareum
+        ).map { DirectNetwork.qrURL(ip: $0, port: directPort, token: directToken) }
     }
 }
 
@@ -124,6 +125,9 @@ final class HubViewModel {
     var connections = 0 {
         didSet { if connections != oldValue { notifyChange() } }
     }
+    private var bareumConnections: [BareumConnection] = [] { // Bareum
+        didSet { if bareumConnections != oldValue { notifyChange() } } // Bareum
+    } // Bareum
     var peers: [DesktopPeer] = [] {
         didSet { if peers != oldValue { notifyChange() } }
     }
@@ -205,14 +209,14 @@ final class HubViewModel {
         HubState.activeDirectIP(
             enabled: directEnabled, token: directToken,
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { BareumActions.lanURL(ip: $0, port: directPort) } // Bareum
+        ).map { DirectNetwork.shareURL(ip: $0, port: directPort, token: directToken) }
     }
 
     var directQRURL: String? {
         HubState.activeDirectIP(
             enabled: directEnabled, token: directToken,
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { BareumActions.lanURL(ip: $0, port: directPort) } // Bareum
+        ).map { DirectNetwork.qrURL(ip: $0, port: directPort, token: directToken) }
     }
 
     init(
@@ -255,6 +259,7 @@ final class HubViewModel {
             launchAtLogin: launchAtLogin,
             lockScreenAccess: lockScreenAccess,
             connections: connections,
+            bareumConnections: bareumConnections, // Bareum
             peers: peers,
             incomingPeerIDs: incoming,
             connectingPeerIDs: connectingPeerIDs,
@@ -309,6 +314,7 @@ final class HubViewModel {
             lockScreenAccess = serviceHooks.lockScreenStatus() == .enabled
             let prevConnections = connections
             connections = host.media.sessionCount
+            bareumConnections = BareumConnection.current(bareumAccess) // Bareum
             if prevConnections == 0 && connections > 0 {
                 updater.checkIfStale()
             }

@@ -79,6 +79,12 @@ extension UITestHarness {
         XCTAssertEqual(chrome.access.view.isHidden, devices || blocked)
         XCTAssertEqual(chrome.original.view.isHidden, !blocked)
         XCTAssertEqual(chrome.bar.sessions.isHidden, count == 0)
+        switch scene {
+        case .one: XCTAssertEqual(chrome.bar.sessions.title, korean ? "끊기" : "Disconnect")
+        case .two: XCTAssertEqual(chrome.bar.sessions.title, korean ? "모두 보기" : "Show All")
+        case .openConnected: XCTAssertEqual(chrome.bar.sessions.title, korean ? "1대 접속 중" : "1 connected")
+        default: XCTAssertEqual(chrome.bar.sessions.title, "")
+        }
         XCTAssertEqual(chrome.lanWarning.isHidden, !lan)
         XCTAssertEqual(controller.launchAtLoginCheckbox.state, scene == .approval ? .mixed : .on)
         if scene == .open || scene == .openConnected {

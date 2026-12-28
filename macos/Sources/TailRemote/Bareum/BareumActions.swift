@@ -45,8 +45,6 @@ final class BareumActions: NSObject {
         }
     }
 
-    nonisolated static func lanURL(ip: String, port: UInt16) -> String { "http://\(ip):\(port)" }
-
     let model: HubViewModel
     let status: () -> BareumStatus
     var present: (NSAlert, @escaping (Bool) -> Void) -> Void

@@ -43,6 +43,7 @@ final class BareumStatusBar {
     let fix = SmallButton()
     let sessions = SmallButton()
     private let actions: BareumActions
+    private var displayedDisconnectID: String?
     var connect: (() -> Void)?
     private let divider = HubTheme.makeDivider()
 
@@ -59,7 +60,6 @@ final class BareumStatusBar {
             button.setContentHuggingPriority(.required, for: .horizontal)
             button.target = self
         }
-        sessions.action = #selector(list)
         title.setContentHuggingPriority(.required, for: .horizontal)
         title.setContentCompressionResistancePriority(.init(750), for: .horizontal)
         detail.setContentCompressionResistancePriority(.init(100), for: .horizontal)
@@ -98,11 +98,18 @@ final class BareumStatusBar {
         title.stringValue = line.title
         title.textColor = urgent ? color : .labelColor
         detail.isHidden = line.detail.isEmpty
-        let compact = !line.korean && line.fix == .require && line.countTitle == nil
+        let compact = !line.korean && line.fix == .require && line.sessionButton == nil
         detail.stringValue = "· " + (compact ? "Any Tailscale device can take control" : line.detail)
         view.toolTip = line.text
-        sessions.isHidden = line.countTitle == nil
-        sessions.title = line.countTitle ?? ""
+        sessions.isHidden = line.sessionButton == nil
+        sessions.title = line.sessionButtonTitle ?? ""
+        if case .disconnect(let id) = line.sessionButton {
+            displayedDisconnectID = id
+            sessions.action = #selector(disconnectDisplayedSession)
+        } else {
+            displayedDisconnectID = nil
+            sessions.action = #selector(list)
+        }
         fix.isHidden = line.fix == nil
         fix.title = line.fixTitle ?? ""
         fix.bezelColor = line.fix == .require ? .systemOrange : nil
@@ -116,6 +123,11 @@ final class BareumStatusBar {
         if !actions.status().requireCode { actions.perform(.require) }
     }
     @objc private func reconnect() { connect?() }
+
+    @objc private func disconnectDisplayedSession() {
+        guard let id = displayedDisconnectID else { return }
+        actions.model.bareumAccess?.disconnect(id)
+    }
 
     @objc private func list() {
         let menu = BareumMenus.connections(BareumConnection.current(actions.model.bareumAccess), required: actions.status().requireCode,

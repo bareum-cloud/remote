@@ -19,7 +19,7 @@ macos/Sources/TailRemote/TSAccess.swift	7	7	우리 게시 판정 함수를 게�
 macos/Sources/TailRemote/TailHTTP.swift	3	1	본문 조각을 받을 때마다 접속 확인
 macos/Sources/TailRemote/UI/AppLanguage.swift	1	1	번역의 제품 이름과 포트
 macos/Sources/TailRemote/UI/HubShareCards.swift	28	6	접속 차단과 미설치 안내, LAN 주소 폭과 재발급 단추 숨김, 실패 링크 가림
-macos/Sources/TailRemote/UI/HubViewModel.swift	13	7	접속 설정 연결, 사용자 선택으로만 로그인 등록, 코드 없는 LAN 링크와 QR, 원격 잠금 해제 오류 안내
+macos/Sources/TailRemote/UI/HubViewModel.swift	15	3	접속 설정 연결, 사용자 선택으로만 로그인 등록, 코드가 든 LAN 링크의 숨김 복사, 접속자 교체 표시, 원격 잠금 해제 오류 안내
 macos/Sources/TailRemote/UI/MainWindow.swift	57	41	세 탭, 접속 카드, 동시 실행 경고와 상태바 연결, 버전과 로그인 표시
 macos/Sources/TailRemote/UI/MainWindowComponents.swift	3	2	도움말 링크 표시 조건
 macos/Sources/TailRemote/UI/MainWindowController.swift	8	1	창 제목, 창 가시성 변경에 따른 확인 간격과 닫을 때 코드 가림

@@ -25,6 +25,7 @@ struct BareumConnection: Equatable {
 struct BareumStatusLine {
     enum Tone { case red, orange, gray, amber, green, blue }
     enum Fix { case require, connect }
+    enum SessionButton { case disconnect(String), showAll, count(Int) }
 
     let tone: Tone
     let title: String
@@ -32,10 +33,19 @@ struct BareumStatusLine {
     let fix: Fix?
     let connections: [BareumConnection]
     let countTitle: String?
+    let sessionButton: SessionButton?
     let original: String?
     let korean: Bool
 
     var text: String { detail.isEmpty ? title : title + " · " + detail }
+    var sessionButtonTitle: String? {
+        switch sessionButton {
+        case .disconnect: return korean ? "끊기" : "Disconnect"
+        case .showAll: return korean ? "모두 보기" : "Show All"
+        case .count(let n): return korean ? "\(n)대 접속 중" : "\(n) connected"
+        case nil: return nil
+        }
+    }
     var fixTitle: String? {
         switch fix {
         case .require: return korean ? "코드 요구 켜기" : "Require Code"
@@ -59,6 +69,7 @@ struct BareumStatusLine {
         let n = connections.count
         let count = ko ? "\(n)대 접속 중" : "\(n) device\(n == 1 ? "" : "s") connected"
         countTitle = n == 0 ? nil : count
+        var button: SessionButton? = n == 0 ? nil : .count(n)
         if status.original.app == .present {
             original = ko ? "TailRemote가 함께 켜져 있습니다. TailRemote의 Tailscale 접속에는 코드가 없습니다."
                           : "TailRemote is also running. Its Tailscale connections do not require a code."
@@ -94,11 +105,13 @@ struct BareumStatusLine {
             let name = ko ? "\(first.name) 접속 중" : "\(first.name) connected"
             let since = ko ? "\(first.time.suffix(9))부터" : "since \(first.time.suffix(9))"
             result = (.blue, n == 1 ? name : count, n == 1 ? since : (ko ? "\(first.name) 외 \(n-1)대" : "\(first.name) + \(n-1)"), nil)
+            button = n == 1 ? .disconnect(first.id) : .showAll
         } else {
             let lanOnly = !status.tailnetEnabled || !online || error != nil
             result = (.green, ready, lanOnly ? (ko ? "LAN / VPN으로만 받는 중" : "LAN / VPN only")
                                            : (ko ? "접속 코드 사용 중" : "Access code on"), nil)
         }
         (tone, title, detail, fix) = result
+        sessionButton = button
     }
 }
