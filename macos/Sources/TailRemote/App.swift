@@ -583,6 +583,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         peerName: String,
         completion: @escaping @MainActor ((opened: Bool, focusedExisting: Bool)) -> Void
     ) {
+        BareumPeerOpen.open(url, browser: { [weak self] in // Bareum
+            self?.openInBrowser(url, peerName: peerName, completion: completion) // Bareum
+        }, completion: completion) // Bareum
+    } // Bareum
+    private func openInBrowser(_ url: URL, peerName: String, completion: @escaping @MainActor ((opened: Bool, focusedExisting: Bool)) -> Void) { // Bareum
         if focusExistingViewerWindow(peerName: peerName, host: url.host) {
             completion((true, true))
             return
