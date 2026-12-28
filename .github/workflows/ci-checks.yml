@@ -42,7 +42,7 @@ jobs:
       - name: Web tests
         run: |
           python3 scripts/minify-web.py --check
-          node --test tests/*.test.mjs macos/Tests/Bareum/BareumReconnect.mjs
+          node --test tests/*.test.mjs macos/Tests/Bareum/BareumReconnect.mjs macos/Tests/Bareum/BareumAuth.test.mjs
       - name: Script tests
         run: |
           python3 macos/Tests/Bareum/test_bareum_scripts.py

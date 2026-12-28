@@ -355,6 +355,11 @@ final class BareumGateTests: XCTestCase {
             let value = pair.components(separatedBy: "=")[1]
             XCTAssertTrue(value.count == 64 && value.allSatisfy(\.isHexDigit))
             values.append(value)
+            if lane == .lan {
+                XCTAssertEqual(try request("GET", "/api/peers?refresh=1", lane: lane, extraHeaders: ["Cookie: " + pair]).status, 403)
+                XCTAssertEqual(try request("GET", "/api/device", lane: lane).status, 401)
+            }
+            XCTAssertEqual(try request("POST", "/api/unlock", lane: lane, extraHeaders: ["Cookie: " + pair]).status, 403)
             XCTAssertEqual(try request("GET","/api/status", lane: lane, extraHeaders: ["Cookie: " + pair]).status, 200)
         }
         XCTAssertTrue(values[0] != values[1])

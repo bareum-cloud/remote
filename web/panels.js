@@ -610,9 +610,13 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
       authForm.reset();
       legacyToken = '';
       showConnection(t('conn.connecting'));
-      await load();
-    } catch {
-      showAuth(true);
+      try { await load(); } catch { showConnection(t('conn.failed'), true); } // Bareum
+    } catch (error) { // Bareum
+      if (error.status === 429) { // Bareum
+        showAuth(); // Bareum
+        $('authError').textContent = t('unlock.limited'); // Bareum
+        $('authError').hidden = false; // Bareum
+      } else { showAuth(true); } // Bareum
     } finally {
       authPending = false;
       authReady();

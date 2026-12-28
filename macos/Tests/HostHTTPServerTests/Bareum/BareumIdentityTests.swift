@@ -63,7 +63,14 @@ final class BareumIdentityTests: XCTestCase {
         updater.startAutomaticChecks()
         updater.checkForUpdates(manual: true) { XCTAssertNotNil($0) }
         updater.checkForUpdates(manual: false) { XCTAssertNil($0) }
+        updater.checkIfStale()
+        updater.prepareAvailableUpdate(install: true)
         updater.retryInstall()
+        XCTAssertFalse(updater.installAvailableForRemote())
+        updater.fetchManifest { result in
+            if case .success = result { XCTFail() }
+        }
+        XCTAssertFalse(AppUpdater.shared.updatesConfigured)
         XCTAssertNil(updater.availableRelease)
     }
 }
