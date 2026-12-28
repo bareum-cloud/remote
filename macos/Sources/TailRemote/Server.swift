@@ -93,7 +93,8 @@ actor HostHTTPServer {
     private var directTask: Task<Void, Never>?
     private let directAdvertiser = DirectNetworkAdvertiser()
     var directConfig = DirectNetworkConfig()
-    private(set) var directBoundPort: UInt16 = 0 // Bareum
+    nonisolated let bareumLANListener = BareumLANListener() // Bareum
+    var directBoundPort: UInt16 { bareumLANListener.port ?? 0 } // Bareum
     private var directGeneration: UInt64 = 0
     var authFailures: [String: [Date]] = [:]
 
@@ -235,20 +236,12 @@ actor HostHTTPServer {
             return
         }
 
-        let listenerAlive: Bool
-        if let directListener {
-            listenerAlive = await directListener.listeningPort != nil
-        } else {
-            listenerAlive = false
-        }
+        let listeningPort = await directListener?.listeningPort // Bareum
         guard gen == directGeneration else { return }
 
-        let needsRestart = !listenerAlive || directConfig.port != config.port
-        guard needsRestart else {
+        guard listeningPort == nil || directConfig.port != config.port else { // Bareum
             directConfig = config
             clearAllAuthFailures()
-            directBoundPort = await directListener?.listeningPort ?? config.port
-            guard gen == directGeneration else { return }
             syncAdvertiser()
             return
         }
@@ -261,16 +254,19 @@ actor HostHTTPServer {
             catch {
                 NSLog("TailRemote Direct HTTP: %@", error.localizedDescription)
             }
+            self.directListenerEnded(newServer) // Bareum
         }
+        let boundPort: UInt16 // Bareum
         do {
             try await newServer.waitUntilListening()
+            guard let port = await newServer.listeningPort else { throw PlatformError("LAN listener unavailable.") } // Bareum
+            boundPort = port // Bareum
         } catch {
             await newServer.stop()
             newTask.cancel()
             throw error
         }
 
-        let boundPort = await newServer.listeningPort ?? config.port
         guard gen == directGeneration else {
             await newServer.stop()
             newTask.cancel()
@@ -282,7 +278,7 @@ actor HostHTTPServer {
         directListener = newServer
         directTask = newTask
         directConfig = config
-        directBoundPort = boundPort
+        bareumLANListener.setPort(boundPort) // Bareum
         clearAllAuthFailures()
         syncAdvertiser()
 
@@ -292,8 +288,16 @@ actor HostHTTPServer {
         oldTask?.cancel()
     }
 
+    private func directListenerEnded(_ listener: TailHTTPServer) { // Bareum
+        guard directListener === listener else { return } // Bareum
+        bareumLANListener.setPort(nil) // Bareum
+        directListener = nil // Bareum
+        directTask = nil // Bareum
+        syncAdvertiser() // Bareum
+    } // Bareum
+    // Bareum
     private func stopDirect() async {
-        directBoundPort = 0
+        bareumLANListener.setPort(nil) // Bareum
         syncAdvertiser()
         let server = directListener
         let task = directTask

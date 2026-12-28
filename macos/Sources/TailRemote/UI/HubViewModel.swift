@@ -27,6 +27,8 @@ struct HubState: Equatable {
     let discoveryError: String?
     let copied: Bool
     let directEnabled: Bool
+    var bareumLANPort: UInt16? = nil // Bareum
+    var bareumPortChangeFailed = false // Bareum
     let directPort: UInt16
     let directToken: String
     let directInterfaces: [DirectNetworkInterface]
@@ -50,17 +52,19 @@ struct HubState: Equatable {
     }
 
     var directShareURL: String? {
-        Self.activeDirectIP(
-            enabled: directEnabled, token: directToken,
+        guard let port = bareumLANPort else { return nil } // Bareum
+        return Self.activeDirectIP( // Bareum
+            enabled: true, token: directToken, // Bareum
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { DirectNetwork.shareURL(ip: $0, port: directPort, token: directToken) }
+        ).map { DirectNetwork.shareURL(ip: $0, port: port, token: directToken) } // Bareum
     }
 
     var directQRURL: String? {
-        Self.activeDirectIP(
-            enabled: directEnabled, token: directToken,
+        guard let port = bareumLANPort else { return nil } // Bareum
+        return Self.activeDirectIP( // Bareum
+            enabled: true, token: directToken, // Bareum
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { DirectNetwork.qrURL(ip: $0, port: directPort, token: directToken) }
+        ).map { DirectNetwork.qrURL(ip: $0, port: port, token: directToken) } // Bareum
     }
 }
 
@@ -163,6 +167,9 @@ final class HubViewModel {
     var directEnabled = false {
         didSet { if directEnabled != oldValue { notifyChange() } }
     }
+    var bareumLANPort: UInt16? { didSet { if bareumLANPort != oldValue { notifyChange() } } } // Bareum
+    var bareumPortChangeFailed = false { didSet { if bareumPortChangeFailed != oldValue { notifyChange() } } } // Bareum
+    var bareumTailnetURL: URL? { host.bareumTailnetURL } // Bareum
     var directPort: UInt16 = DirectNetworkConfig.defaultPort {
         didSet { if directPort != oldValue { notifyChange() } }
     }
@@ -205,19 +212,9 @@ final class HubViewModel {
         case tailscale, direct
     }
 
-    var directShareURL: String? {
-        HubState.activeDirectIP(
-            enabled: directEnabled, token: directToken,
-            interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { DirectNetwork.shareURL(ip: $0, port: directPort, token: directToken) }
-    }
+    var directShareURL: String? { makeState().directShareURL } // Bareum
 
-    var directQRURL: String? {
-        HubState.activeDirectIP(
-            enabled: directEnabled, token: directToken,
-            interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { DirectNetwork.qrURL(ip: $0, port: directPort, token: directToken) }
-    }
+    var directQRURL: String? { makeState().directQRURL } // Bareum
 
     init(
         host: HostController,
@@ -270,6 +267,8 @@ final class HubViewModel {
             discoveryError: discoveryError,
             copied: copied,
             directEnabled: directEnabled,
+            bareumLANPort: bareumLANPort, // Bareum
+            bareumPortChangeFailed: bareumPortChangeFailed, // Bareum
             directPort: directPort,
             directToken: directToken,
             directInterfaces: directInterfaces,
@@ -304,8 +303,8 @@ final class HubViewModel {
     func refreshLocal() {
         performBatch {
             deviceName = Host.current().localizedName ?? "Mac"
-            remoteURL = host.access?.url.absoluteString
-            networkError = host.networkError
+            remoteURL = host.bareumTailnetURL?.absoluteString // Bareum
+            networkError = host.bareumTailnetError // Bareum
             displayError = host.displayError
             let perms = PlatformPermissions.status()
             screenRecording = perms["screen"] ?? false
@@ -321,6 +320,8 @@ final class HubViewModel {
             if !directInFlight {
                 directEnabled = host.directConfig.enabled
             }
+            bareumLANPort = host.bareumLANListener.port // Bareum
+            bareumPortChangeFailed = host.bareumPortChangeFailed // Bareum
             directPort = host.directConfig.port
             directToken = host.directConfig.token
             directError = host.directError
@@ -444,9 +445,9 @@ final class HubViewModel {
     }
 
     func copyURL() {
-        guard let remoteURL else { return }
+        guard let remoteURL = bareumTailnetURL else { return } // Bareum
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(remoteURL, forType: .string)
+        NSPasteboard.general.setString(remoteURL.absoluteString, forType: .string) // Bareum
         copied = true
         copyResetWork?.cancel()
         let work = DispatchWorkItem { [weak self] in

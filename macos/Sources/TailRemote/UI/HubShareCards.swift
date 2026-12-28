@@ -562,28 +562,28 @@ final class DirectShareCard: NSObject {
         portLabel.stringValue = ":\(state.directPort)"
         portPill.customAccessibilityLabel = "\(lang.t("direct.portTitle")) :\(state.directPort)"
         portPill.toolTip = lang.t("direct.portTooltip")
-        iconBadge.configure(symbol: "network", tone: state.directEnabled ? .accent : .muted)
-
-        if state.directError != nil {
-            subtitleLabel.stringValue = lang.t("ai.directFailed")
-            subtitleLabel.textColor = .systemOrange
-            aiRow.isHidden = false
+        let listening = state.bareumLANPort != nil // Bareum
+        iconBadge.configure(symbol: "network", tone: listening ? .accent : .muted) // Bareum
+        // Bareum
+        let failed = !listening && (state.directEnabled || state.directError != nil) // Bareum
+        let active = lang.t("direct.active") // Bareum
+        let ko = state.languageCode == "ko" // Bareum
+        subtitleLabel.stringValue = listening ? active : lang.t(failed ? "ai.directFailed" : "direct.inactive") // Bareum
+        if state.bareumPortChangeFailed { // Bareum
+            let message = BareumStatusLine.portChangeError(korean: ko) // Bareum
+            subtitleLabel.stringValue = listening ? active + "\n" + message : message // Bareum
+        } // Bareum
+        subtitleLabel.textColor = failed || state.bareumPortChangeFailed ? .systemOrange : .secondaryLabelColor // Bareum
+        aiRow.isHidden = state.directError == nil // Bareum
+        if !aiRow.isHidden { // Bareum
             configureAICopyButton(aiCopyButton, copied: state.aiCopiedTarget == .direct, lang: lang)
-        } else {
-            aiRow.isHidden = true
-            if state.directEnabled {
-                subtitleLabel.stringValue = lang.t("direct.active")
-                subtitleLabel.textColor = .secondaryLabelColor
-            } else {
-                subtitleLabel.stringValue = lang.t("direct.inactive")
-                subtitleLabel.textColor = .secondaryLabelColor
-            }
         }
 
         enableSwitch.state = state.directEnabled ? .on : .off
-        expandedStack.isHidden = !state.directEnabled || state.directError != nil // Bareum
+        expandedStack.isHidden = !listening // Bareum
 
-        if !state.directEnabled {
+        guard listening else { // Bareum
+            qrBadge.update(url: nil) // Bareum
             return
         }
 

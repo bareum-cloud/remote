@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import os
 import XCTest
@@ -36,6 +37,7 @@ final class BareumRealSessionTests: XCTestCase {
                                       createUpload: { _, _, _, _, _, _ in throw PlatformError("fixture") }, downloadLookup: { _ in nil },
                                       tailscaleProxyVerifier: { ip, _, _ in TailscaleProxyPeer.isLoopbackIP(ip) })
         server = instance
+        controller.bareumLANListener = instance.bareumLANListener
         monitor = BareumStatusMonitor()
         access = BareumAccess(host: controller, gate: instance.bareum, url: dir.appendingPathComponent("settings.json"), monitor: monitor)
         controller.onDirectConfigChanged = { config, done in
@@ -99,6 +101,64 @@ final class BareumRealSessionTests: XCTestCase {
         XCTAssertFalse(monitor.current.remoteBlocked)
         let again = try await access.start(server)
         XCTAssertFalse(again, "이미 시작한 서버를 다시 시작하지 않는다")
+    }
+
+    func testLANPortChangeFailureKeepsTheOldListenerAndItsShareURLs() async throws {
+        serve()
+        _ = try await access.start(server)
+        let old = try XCTUnwrap(host.bareumLANListener.port)
+        let occupied = await server.listeningPort
+        let port = try XCTUnwrap(occupied)
+        let result = await withCheckedContinuation { cont in
+            host.updateDirect(port: port) { cont.resume(returning: $0) }
+        }
+        if case .success = result { XCTFail("이미 열린 포트로 이동했습니다") }
+        XCTAssertTrue(host.bareumPortChangeFailed)
+        XCTAssertEqual(host.bareumLANListener.port, old)
+
+        let response = try await send("GET", "/")
+        XCTAssertNotEqual(response.status, 503)
+        let model = UITestHarness.model(host)
+        model.directInterfaces = [.init(name: "en0", address: "192.0.2.4", label: "LAN")]
+        let share = try XCTUnwrap(model.directShareURL)
+        XCTAssertEqual(URL(string: share)?.port, Int(old))
+        await server.stop()
+        model.refreshLocal()
+        XCTAssertNil(host.bareumLANListener.port)
+        XCTAssertNil(model.directShareURL)
+    }
+
+    func testViewerDeleteRefreshesWindowAndMenuCountWithoutPolling() async throws {
+        _ = NSApplication.shared
+        host.media.skipCaptureForTesting = true
+        serve()
+        _ = try await access.start(server)
+        let model = UITestHarness.model(host)
+        let controller = HubViewController(model: model, bareumStatusOverride: monitor.current)
+        _ = controller.view
+        let menus = BareumMenus(host: host, show: {}, update: {}, connect: {})
+        let button = NSButton()
+        var counts: [Int] = []
+        access.refresh = {
+            _ = menus.refreshStatusSurfaces(model: model, button: button, status: self.monitor.current)
+            counts.append(model.makeState().bareumConnections.count)
+        }
+        defer { access.refresh = {} }
+        let cookie = try await signIn()
+        let reply = try await send("POST", "/api/offer", cookie: cookie, body: try offerBody())
+        XCTAssertEqual(reply.status, 200)
+        let id = try XCTUnwrap(reply.json["sessionID"] as? String)
+        XCTAssertEqual(model.makeState().connections, 1)
+        XCTAssertFalse(controller.chrome.bar.sessions.isHidden)
+        XCTAssertEqual(button.title, menus.line(monitor.current).countTitle)
+
+        let response = try await send("DELETE", "/api/sessions/" + id, cookie: cookie)
+        XCTAssertEqual(response.status, 200)
+        XCTAssertEqual(counts, [1, 0])
+        XCTAssertEqual(model.makeState().connections, 0)
+        XCTAssertTrue(controller.chrome.bar.sessions.isHidden)
+        XCTAssertEqual(button.title, "")
+        XCTAssertNil(controller.view.window)
     }
 
     func testCodeChangeClosesRegisteredAndUntrackedRealSessions() async throws {

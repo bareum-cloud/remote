@@ -67,7 +67,8 @@ final class BareumAccess {
                     if gate.reconcile(ids) > 0 { NSLog("Bareum Remote: untracked remote session closed") }
                 }
             },
-            connected: { [weak self] in self?.connected($0) }
+            connected: { [weak self] in self?.connected($0) },
+            sessionsChanged: { [weak self] in self?.refresh() }
         ))
         host.bareumAccess = self
     }
@@ -131,8 +132,7 @@ final class BareumAccess {
             try save(credentials.replacing(code: next.token), lan: next)
             let done: @MainActor (Error?) -> Void = { [self] error in
                 listening(next.enabled && error == nil)
-                host.directError = error == nil ? nil : "LAN listener unavailable."
-                refresh()
+                host.recordDirectError(error.map { _ in PlatformError("LAN listener unavailable.") })
                 finish()
                 completion(.success(next))
             }
@@ -213,7 +213,6 @@ final class BareumAccess {
 
     func disconnect(_ id: String) {
         gate.disconnect(id)
-        refresh()
     }
 
     func title(_ session: BareumSession) -> String {
@@ -224,7 +223,6 @@ final class BareumAccess {
     }
 
     private func connected(_ session: BareumSession) {
-        refresh()
         guard Bundle.main.bundleIdentifier == BareumIdentity.bundleIdentifier else { return }
         let content = UNMutableNotificationContent()
         content.title = AppLanguage.shared.resolvedCode == "ko" ? "원격 기기가 연결되었습니다" : "Remote device connected"

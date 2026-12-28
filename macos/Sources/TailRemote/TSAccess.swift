@@ -312,6 +312,12 @@ struct TSAccess: Sendable {
         try cachedExecutable()
     }
 
+    static func bareumReadTailnetURL() async throws -> URL { // Bareum
+        try await Task.detached(priority: .utility) { // Bareum
+            try validateStatus(data: run(executable(), ["status", "--json"])).url // Bareum
+        }.value // Bareum
+    } // Bareum
+    // Bareum
     private static func status(_ cli: String) throws -> State {
         let state = try State(data: run(cli, ["status", "--json"]))
         if state.BackendState == "Starting" {

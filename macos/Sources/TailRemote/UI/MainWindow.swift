@@ -287,7 +287,7 @@ final class HubViewController: NSViewController {
 
         // Titlebar tabs & right controls
         let tsActive = status.tailnetEnabled && !status.remoteBlocked && state.remoteURL != nil && state.networkError == nil // Bareum
-        let dnActive = !status.remoteBlocked && state.directEnabled && state.directError == nil // Bareum
+        let dnActive = !status.remoteBlocked && state.bareumLANPort != nil // Bareum
         tailscaleTabBtn.update(selected: !chrome.devicesSelected && state.shareTab == .tailscale, active: tsActive) // Bareum
         directTabBtn.update(selected: !chrome.devicesSelected && state.shareTab == .direct, active: dnActive) // Bareum
 

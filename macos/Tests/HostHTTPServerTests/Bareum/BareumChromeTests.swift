@@ -93,7 +93,7 @@ final class BareumChromeTests: XCTestCase {
             check(.init(off, korean: ko, lan: true), .green, "준비됨 · LAN / VPN으로만 받는 중", "Ready · LAN / VPN only")
             check(.init(off, korean: ko), .gray, "원격 접속 꺼짐 · Tailscale과 LAN / VPN을 모두 꺼 두었습니다",
                   "Remote access off · Tailscale and LAN / VPN are both off")
-            check(.init(off, korean: ko, lan: true, lanFailed: true), .amber, "LAN / VPN을 열지 못함", "Could not start LAN / VPN")
+            check(.init(off, korean: ko, lanFailed: true), .amber, "LAN / VPN을 열지 못함", "Could not start LAN / VPN")
             check(.init(live, korean: ko, permissions: 2), .amber, "설정 필요 · macOS 권한 2개", "Setup needed · 2 macOS permissions")
             check(.init(.init(), korean: ko), .gray, "시작하는 중…", "Starting…")
             check(.init(failed, korean: ko), .red, "원격 접속 막힘 · 서버를 시작하지 못했습니다. 앱을 다시 켜세요",
@@ -119,7 +119,7 @@ final class BareumChromeTests: XCTestCase {
                     BareumStatusLine(open, korean: ko, connections: sessions),
                     BareumStatusLine(.init(), korean: ko, connections: sessions),
                     BareumStatusLine(live, korean: ko, connections: sessions, permissions: 1),
-                    BareumStatusLine(live, korean: ko, connections: sessions, lan: true, lanFailed: true),
+                    BareumStatusLine(live, korean: ko, connections: sessions, lanFailed: true),
                     BareumStatusLine(off, korean: ko, connections: sessions),
                     BareumStatusLine(live, korean: ko, connections: sessions, online: false)
                 ]
@@ -131,10 +131,131 @@ final class BareumChromeTests: XCTestCase {
         let menu = NSMenu()
         let menus = BareumMenus(host: HostController(), show: {}, update: {}, connect: {})
         failed.original.app = .present
-        menus.header(menu, status: failed)
-        let line = BareumStatusLine(failed, korean: AppLanguage.shared.resolvedCode == "ko")
+        let line = menus.line(failed)
+        menus.header(menu, status: failed, line: line)
         XCTAssertEqual(menu.items.first?.title, line.text)
         XCTAssertEqual(menu.items[1].title, line.original)
+    }
+
+    func testStartingWithoutTailnetHidesEnableButton() {
+        _ = NSApplication.shared
+        let model = UITestHarness.model(HostController())
+        model.screenRecording = true
+        model.accessibility = true
+        model.shareTab = .tailscale
+        let starting = BareumStatus(server: .starting, original: absent, tailnetEnabled: false)
+        let controller = HubViewController(model: model, bareumStatusOverride: starting)
+        _ = controller.view
+        XCTAssertFalse(controller.chrome.notice.view.isHidden)
+        XCTAssertTrue(controller.chrome.notice.button.isHidden)
+        XCTAssertFalse(controller.chrome.actions.enabled(.tailnet))
+    }
+
+    func testConnectMenuMatchesStatusBarForEachState() {
+        let language = AppLanguage.shared
+        let previousLanguage = language.overrideCode
+        defer { language.overrideCode = previousLanguage }
+        let menus = BareumMenus(host: HostController(), show: {}, update: {}, connect: {})
+        let live = BareumStatus(server: .listening, remoteBlocked: false, original: absent)
+        let model = UITestHarness.model(HostController())
+        let bar = BareumStatusBar(actions: BareumActions(model: model, status: { live }, window: { nil }))
+        for ko in [true, false] {
+            language.overrideCode = ko ? "ko" : "en"
+            for installed in [true, false] {
+                for error in [nil, "Disconnected", "login.tailscale.com/admin/dns"] {
+                    let line = BareumStatusLine(live, korean: ko, online: false, error: error, installed: installed)
+                    bar.render(line)
+                    let menu = NSMenu()
+                    menus.addConnectItem(to: menu, line: line)
+                    let expected = installed && error != "login.tailscale.com/admin/dns"
+                    XCTAssertEqual(!bar.fix.isHidden, expected)
+                    XCTAssertEqual(menu.items.count, expected ? 1 : 0)
+                    XCTAssertEqual(menu.items.first?.title, expected ? bar.fix.title : nil)
+                }
+            }
+        }
+    }
+
+    func testMainMenuTitlesFollowLanguageWithoutOpeningWindow() throws {
+        _ = NSApplication.shared
+        let previousMenu = NSApp.mainMenu
+        let previousWindowsMenu = NSApp.windowsMenu
+        let language = AppLanguage.shared
+        let previousLanguage = language.overrideCode
+        defer {
+            NSApp.mainMenu = previousMenu
+            NSApp.windowsMenu = previousWindowsMenu
+            language.overrideCode = previousLanguage
+        }
+        language.overrideCode = "ko"
+        AppDelegate.installMainMenu(on: NSApp)
+        let host = HostController()
+        let controller = HubViewController(model: UITestHarness.model(host))
+        let menus = BareumMenus(host: host, show: {}, update: {}, connect: {})
+        menus.install(controller)
+        func check(_ korean: Bool) throws {
+            let menu = try XCTUnwrap(NSApp.mainMenu)
+            let titles = korean ? ["접속", "보기", "윈도우"] : ["Access", "View", "Window"]
+            XCTAssertEqual(Array(menu.items.dropFirst().prefix(3).map(\.title)), titles)
+            XCTAssertEqual(menu.items[1].submenu?.items.first?.title, korean ? "링크 복사" : "Copy Link")
+            XCTAssertEqual(menu.items[2].submenu?.items[2].title, korean ? "다른 기기" : "Other Devices")
+            XCTAssertEqual(menu.items[0].submenu?.items.first?.title, korean ? "Bareum Remote 정보" : "About Bareum Remote")
+            XCTAssertEqual(menu.items[0].submenu?.items.last?.title, AppLanguage.t("menu.quit"))
+            XCTAssertNil(controller.view.window)
+        }
+        try check(true)
+        language.overrideCode = "en"
+        try check(false)
+        language.overrideCode = "ko"
+        try check(true)
+    }
+
+    func testClosedWindowMenuReadsCurrentTailnetBeforePolling() async throws {
+        _ = NSApplication.shared
+        let host = HostController()
+        host.directConfig.enabled = false
+        let endpoint = try XCTUnwrap(URL(string: "https://desk.home.example:7453"))
+        host.access = TSAccess(url: endpoint, addresses: [], peers: [])
+        let model = UITestHarness.model(host)
+        let live = BareumStatus(server: .listening, remoteBlocked: false, original: absent)
+        var refreshes = 0
+        let menus = BareumMenus(host: host, show: {}, update: {}, connect: {}, refreshStatus: { refreshes += 1 })
+        let actions = BareumActions(model: model, status: { live }, window: { nil })
+        model.shareTab = .tailscale
+        model.screenRecording = true
+        model.accessibility = true
+        XCTAssertEqual(model.remoteURL, endpoint.absoluteString)
+        XCTAssertTrue(actions.enabled(.copyLink))
+
+        // 호스트가 마지막 URL을 보관하고 있어도 로컬 상태 조회에서 끊긴 것을 알 수 있다.
+        await menus.checkTailnet(live) { throw TSAccess.AccessError.reconnecting }
+        XCTAssertEqual(refreshes, 1)
+        let line = menus.line(live)
+        let button = NSButton()
+        let menu = NSMenu()
+        menus.render(button, status: live, line: line)
+        menus.header(menu, status: live, line: line)
+        XCTAssertEqual(button.toolTip, menu.items.first?.title)
+        XCTAssertEqual(model.remoteURL, endpoint.absoluteString)
+        XCTAssertFalse(actions.enabled(.copyLink))
+        XCTAssertNil(model.bareumTailnetURL)
+        model.refreshLocal()
+        XCTAssertNil(model.remoteURL)
+
+        // 이전 확인이 뒤늦게 끝나도 새로 동기화한 상태가 우선한다.
+        await menus.checkTailnet(live) {
+            host.access = TSAccess(url: endpoint, addresses: [], peers: [])
+            throw TSAccess.AccessError.reconnecting
+        }
+        XCTAssertEqual(refreshes, 1)
+        XCTAssertEqual(model.bareumTailnetURL, endpoint)
+
+        var off = live
+        off.tailnetEnabled = false
+        await menus.checkTailnet(off) {
+            XCTFail("접속을 끈 상태에서 Tailscale을 조회했습니다")
+            return endpoint
+        }
     }
 
     func testDisconnectUsesDisplayedSessionAndRefreshesAfterReplacement() throws {
@@ -197,8 +318,8 @@ final class BareumChromeTests: XCTestCase {
         let actions = BareumActions(model: model, status: { monitor.current }, window: { nil })
         let card = BareumAccessCard(actions: actions)
         let endpoint = try XCTUnwrap(URL(string: "https://desk.home.example:7453"))
-        model.remoteURL = endpoint.absoluteString
-        model.networkError = nil
+        host.access = TSAccess(url: endpoint, addresses: [], peers: [])
+        model.refreshLocal()
         access.tailnetConnected(endpoint)
         let before = gate.credentials.generation
         var asked = 0
@@ -230,11 +351,14 @@ final class BareumChromeTests: XCTestCase {
             access.tailnetConnected(endpoint)
             XCTAssertTrue(gate.required)
         }
-        model.remoteURL = nil
+        // 확인 창이 열린 동안 호스트의 연결만 끊고 창의 값은 그대로 둔다.
         var refused = false
         actions.present = { alert, reply in
-            if alert.buttons.count == 2 { reply(true) }
-            else {
+            if alert.buttons.count == 2 {
+                host.access = TSAccess(url: endpoint, addresses: [], peers: [], online: false)
+                XCTAssertEqual(model.remoteURL, endpoint.absoluteString)
+                reply(true)
+            } else {
                 refused = alert.informativeText == BareumAccessError.noTailnet.message(korean: AppLanguage.shared.resolvedCode == "ko")
             }
         }

@@ -70,6 +70,7 @@ final class StatusBadgeAppearanceTests: XCTestCase {
             discoveryError: nil,
             copied: false,
             directEnabled: true,
+            bareumLANPort: 7444, // Bareum
             directPort: 7444,
             directToken: "tok123",
             directInterfaces: [],

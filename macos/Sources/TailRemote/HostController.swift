@@ -24,7 +24,9 @@ final class HostController {
         return await self.dropProbe.pasteAt(normX: normX, normY: normY, displayID: displayID)
     }
     var deviceName: String { Host.current().localizedName ?? "Mac" }
-    var access: TSAccess?
+    var access: TSAccess? { didSet { resetBareumTailnetCheck() } } // Bareum
+    var bareumTailnetRevision: UInt64 = 0 // Bareum
+    var bareumTailnetCheckError: String? // Bareum
     var peersDiscoverer: (@Sendable ([TSAccess.Node]) async throws -> [[String: Any]])?
     var networkError: String?
     var displayError: String?
@@ -32,6 +34,8 @@ final class HostController {
     var bareumAccess: BareumAccess? // Bareum
     private var directListening = false
     var directError: String?
+    var bareumLANListener = BareumLANListener() // Bareum
+    var bareumPortChangeFailed = false // Bareum
     var onDirectConfigChanged: ((DirectNetworkConfig, @escaping @MainActor (Error?) -> Void) -> Void)?
     private var directUpdating = false
     private var directWaiters: [@MainActor () -> Void] = []
@@ -46,6 +50,7 @@ final class HostController {
         engine.onSessionCountChanged = { [weak self] count in
             if count > 0 { self?.cancelDisplayRestore() }
             self?.transfer.setWatching(count > 0)
+            self?.bareumAccess?.gate.mediaSessionsChanged() // Bareum
         }
         transfer.onClipboardEvent = { [weak engine] frame in
             engine?.broadcastBinary(frame)
@@ -123,6 +128,7 @@ final class HostController {
     }
 
     private func finishDirectUpdate() {
+        bareumAccess?.refresh() // Bareum
         if directWaiters.isEmpty {
             directUpdating = false
         } else {
@@ -141,7 +147,7 @@ final class HostController {
         do {
             next = try buildNextDirectConfig(enabled: enabled, port: port, rotateToken: rotateToken)
         } catch {
-            directError = error.localizedDescription
+            recordDirectError(error, portChange: port != nil) // Bareum
             finishDirectUpdate()
             completion(.failure(error))
             return
@@ -153,7 +159,7 @@ final class HostController {
                 return
             }
             if let changeError {
-                self.directError = changeError.localizedDescription
+                self.recordDirectError(changeError, portChange: port != nil) // Bareum
                 self.finishDirectUpdate()
                 completion(.failure(changeError))
                 return
@@ -165,13 +171,13 @@ final class HostController {
                 }
                 self.directListening = next.enabled
                 self.directConfig = next
-                self.directError = nil
+                self.recordDirectError(nil) // Bareum
                 self.finishDirectUpdate()
                 completion(.success(next))
             } catch {
                 let saveError = error
                 let rollbackDone: @MainActor (Error?) -> Void = { [weak self] _ in
-                    self?.directError = saveError.localizedDescription
+                    self?.recordDirectError(saveError, portChange: port != nil) // Bareum
                     self?.finishDirectUpdate()
                     completion(.failure(saveError))
                 }

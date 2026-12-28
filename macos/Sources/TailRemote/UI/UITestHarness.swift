@@ -156,6 +156,7 @@ enum UITestHarness {
             model.remoteURL = "https://smoke-mac.example:\(BareumIdentity.remotePort)" // Bareum
             model.networkError = nil
             model.directEnabled = true
+            model.bareumLANPort = model.directPort // Bareum
             model.directToken = "0123456789abcdef0123456789abcdef"
             model.directInterfaces = ifaces
             model.selectedDirectAddress = ifaces[0].address
@@ -189,6 +190,7 @@ enum UITestHarness {
 
         model.performBatch {
             model.directEnabled = false
+            model.bareumLANPort = nil // Bareum
             model.directError = "Port in use"
         }
         win.layoutIfNeeded()
@@ -376,6 +378,7 @@ enum UITestHarness {
                 let hasErr = (nextRand(&state) % 4) == 0
                 model.performBatch {
                     model.directEnabled = on
+                    model.bareumLANPort = on && !hasErr ? model.directPort : nil // Bareum
                     model.directToken = on ? "fedcba9876543210fedcba9876543210" : ""
                     model.directInterfaces = noIf ? [] : ifaces
                     model.directError = hasErr ? "Port in use" : nil

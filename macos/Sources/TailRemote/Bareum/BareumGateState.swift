@@ -137,6 +137,7 @@ final class BareumGateState: @unchecked Sendable {
         var alive: @MainActor @Sendable (String) -> Bool = { _ in true }
         var audit: @MainActor @Sendable () -> Void = {}
         var connected: @MainActor @Sendable (BareumSession) -> Void = { _ in }
+        var sessionsChanged: @MainActor @Sendable () -> Void = {}
     }
     private struct Failure {
         let time: TimeInterval
@@ -207,6 +208,7 @@ final class BareumGateState: @unchecked Sendable {
             return (s.hooks, ids)
         }
         for id in ids { hooks?.kick(id) }
+        if !ids.isEmpty { hooks?.sessionsChanged() }
         auditIfIdle()
     }
 
@@ -243,15 +245,24 @@ final class BareumGateState: @unchecked Sendable {
     func disconnect(_ id: String) {
         let hooks = state.withLock { s in s.sessions.removeValue(forKey: id) == nil ? nil : s.hooks }
         hooks?.kick(id)
+        hooks?.sessionsChanged()
+    }
+
+    @MainActor
+    func mediaSessionsChanged() {
+        guard let hooks = state.withLock({ $0.hooks }) else { return }
+        let ended = sessions.filter { !hooks.alive($0.id) }
+        guard !ended.isEmpty else { return }
+        state.withLock { s in
+            for session in ended { s.sessions[session.id] = nil }
+        }
+        hooks.sessionsChanged()
     }
 
     @MainActor
     func active() -> [BareumSession] {
         guard let hooks = state.withLock({ $0.hooks }) else { return [] }
-        for session in sessions where !hooks.alive(session.id) {
-            state.withLock { s in s.sessions[session.id] = nil }
-        }
-        return sessions.sorted { $0.started < $1.started }
+        return sessions.filter { hooks.alive($0.id) }.sorted { $0.started < $1.started }
     }
 
     struct Admission: Sendable {
@@ -315,7 +326,12 @@ final class BareumGateState: @unchecked Sendable {
         }
         if let session {
             if current {
-                if active().contains(where: { $0.id == session.id }) { admission.hooks.connected(session) }
+                if admission.hooks.alive(session.id) {
+                    admission.hooks.sessionsChanged()
+                    admission.hooks.connected(session)
+                } else {
+                    mediaSessionsChanged()
+                }
             } else { admission.hooks.kick(session.id) }
         }
         return current

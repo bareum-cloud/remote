@@ -25,6 +25,7 @@ final class BareumClipboardTests: XCTestCase {
         model.screenRecording = true
         model.accessibility = true
         model.directEnabled = true
+        model.bareumLANPort = BareumIdentity.lanPort
         model.directToken = code
         model.directInterfaces = [.init(name: "en0", address: "192.0.2.4", label: "LAN")]
         let controller = HubViewController(model: model, bareumStatusOverride: BareumStatus(server: .listening, remoteBlocked: false))
@@ -87,6 +88,7 @@ final class BareumClipboardTests: XCTestCase {
                                  onPeersUpdated: { _ in }, readRecent: { [:] })
         model.directEnabled = true
         model.directPort = 7554
+        model.bareumLANPort = 7554
         model.directInterfaces = [.init(name: "en0", address: "192.0.2.4", label: "Wi-Fi"),
                                   .init(name: "en1", address: "192.0.2.5", label: "LAN")]
         model.selectedDirectAddress = "192.0.2.5"
@@ -111,9 +113,9 @@ final class BareumClipboardTests: XCTestCase {
         model.directToken = legacyCode
         let legacyLink = "http://192.0.2.4:7554/?token=\(legacyCode)"
         check(legacyLink, legacyLink)
-        model.directEnabled = false
+        model.bareumLANPort = nil
         check(nil, nil)
-        model.directEnabled = true
+        model.bareumLANPort = 7554
         model.directToken = ""
         check(nil, nil)
         model.directToken = code

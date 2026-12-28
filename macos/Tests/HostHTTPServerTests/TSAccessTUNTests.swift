@@ -206,6 +206,7 @@ final class TSAccessTUNTests: XCTestCase {
                 discoveryError: tunError,
                 copied: false,
                 directEnabled: directEnabled,
+                bareumLANPort: directEnabled ? 7444 : nil, // Bareum
                 directPort: 7444,
                 directToken: directEnabled ? "tok123" : "",
                 directInterfaces: [],

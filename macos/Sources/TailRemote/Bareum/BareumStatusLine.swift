@@ -35,9 +35,15 @@ struct BareumStatusLine {
     let countTitle: String?
     let sessionButton: SessionButton?
     let original: String?
+    let lanPortWarning: String?
     let korean: Bool
 
     var text: String { detail.isEmpty ? title : title + " · " + detail }
+    var additionalLANWarning: String? { detail == lanPortWarning ? nil : lanPortWarning }
+
+    static func portChangeError(korean: Bool) -> String {
+        korean ? "포트를 바꾸지 못했습니다" : "Could not change the port"
+    }
     var sessionButtonTitle: String? {
         switch sessionButton {
         case .disconnect: return korean ? "끊기" : "Disconnect"
@@ -58,13 +64,17 @@ struct BareumStatusLine {
         self.init(status, korean: state.languageCode == "ko", connections: connections,
                   permissions: [state.screenRecording, state.accessibility].filter { !$0 }.count,
                   online: state.remoteURL != nil, error: state.networkError,
-                  lan: state.directEnabled, lanFailed: state.directError != nil, installed: installed)
+                  lan: state.bareumLANPort != nil,
+                  lanFailed: state.directError != nil || (state.directEnabled && state.bareumLANPort == nil),
+                  lanPortChangeFailed: state.bareumPortChangeFailed, installed: installed)
     }
 
     init(_ status: BareumStatus, korean ko: Bool, connections: [BareumConnection] = [],
          permissions: Int = 0, online: Bool = true, error: String? = nil,
-         lan: Bool = false, lanFailed: Bool = false, installed: Bool = true) {
+         lan: Bool = false, lanFailed: Bool = false, lanPortChangeFailed: Bool = false, installed: Bool = true) {
         korean = ko
+        let portWarning = lan && lanPortChangeFailed ? Self.portChangeError(korean: ko) : nil
+        lanPortWarning = portWarning
         self.connections = connections
         let n = connections.count
         let count = ko ? "\(n)대 접속 중" : "\(n) device\(n == 1 ? "" : "s") connected"
@@ -91,7 +101,9 @@ struct BareumStatusLine {
         } else if permissions > 0 {
             result = (.amber, ko ? "설정 필요" : "Setup needed",
                       ko ? "macOS 권한 \(permissions)개" : "\(permissions) macOS permission\(permissions == 1 ? "" : "s")", nil)
-        } else if lanFailed {
+        } else if let portWarning {
+            result = (.green, ko ? "LAN / VPN으로 받는 중" : "Receiving over LAN / VPN", portWarning, nil)
+        } else if !lan && lanFailed {
             result = (.amber, ko ? "LAN / VPN을 열지 못함" : "Could not start LAN / VPN", "", nil)
         } else if !lan && !status.tailnetEnabled {
             result = (.gray, ko ? "원격 접속 꺼짐" : "Remote access off",

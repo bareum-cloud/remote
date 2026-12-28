@@ -71,8 +71,8 @@ final class BareumActions: NSObject {
         case .copyCode: return !model.directToken.isEmpty
         case .copyLink:
             guard !devicesSelected, model.screenRecording, model.accessibility else { return false }
-            return model.shareTab == .direct ? model.directError == nil && model.directShareURL != nil
-                : current.tailnetEnabled && model.networkError == nil && model.remoteURL != nil
+            return model.shareTab == .direct ? model.directShareURL != nil
+                : current.tailnetEnabled && model.bareumTailnetURL != nil
         default: return true
         }
     }
@@ -91,10 +91,11 @@ final class BareumActions: NSObject {
             case .tailnet: try access?.setTailnetEnabled(!current.tailnetEnabled)
             case .require:
                 if !current.requireCode { try access?.setRequired(true); return }
-                let address = model.remoteURL
+                let address = model.bareumTailnetURL
                 confirm(.open) { [weak self] in
-                    guard let self, self.enabled(.require), let address, self.model.remoteURL == address,
-                          self.model.networkError == nil else { throw BareumAccessError.noTailnet }
+                    guard let self, self.enabled(.require), let address, self.model.bareumTailnetURL == address else {
+                        throw BareumAccessError.noTailnet
+                    }
                     try access?.setRequired(false)
                 }
             case .rotate:
@@ -110,8 +111,7 @@ final class BareumActions: NSObject {
                     }
                 }
             case .disconnect:
-                for session in active { access?.gate.disconnect(session.id) }
-                access?.refresh()
+                for session in active { access?.disconnect(session.id) }
             }
         } catch { failure(error) }
     }

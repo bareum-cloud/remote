@@ -161,11 +161,12 @@ final class BareumChrome: NSObject {
                 actions.perform(.reset)
             }
         } else if off && !permissions {
-            notice.render(body: status.tailnetNotice(error: state.networkError, korean: ko), action: ko ? "켜기" : "Enable") { [actions] in
+            let action = status.phase == .running ? (ko ? "켜기" : "Enable") : nil
+            notice.render(body: status.tailnetNotice(error: state.networkError, korean: ko), action: action) { [actions] in
                 if !actions.status().tailnetEnabled { actions.perform(.tailnet) }
             }
         } else { notice.render(body: nil) }
-        lanWarning.isHidden = state.shareTab != .direct || !state.directEnabled || state.directError != nil
+        lanWarning.isHidden = state.shareTab != .direct || state.bareumLANPort == nil
         caution.stringValue = ko ? "이 연결은 암호화되지 않습니다. 공용 Wi-Fi에서는 VPN 없이 켜 두지 마세요."
                                  : "This connection is not encrypted. Don’t leave it on over public Wi-Fi without a VPN."
         access.render(state, status: status, hidden: devicesSelected || status.phase != .running)

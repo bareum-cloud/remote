@@ -3,24 +3,34 @@ import AppKit
 @MainActor
 final class BareumMenus: NSObject, NSMenuDelegate {
     private let host: HostController
-    private weak var chrome: BareumChrome?
+    private weak var controller: HubViewController?
+    private weak var mainMenu: NSMenu?
     private weak var accessMenu: NSMenu?
+    private var chrome: BareumChrome? { controller?.chrome }
     private let show: () -> Void
     private let update: () -> Void
     private let connect: () -> Void
+    private let refreshStatus: () -> Void
+    private var tailnetCheckInFlight = false
     private var korean: Bool { AppLanguage.shared.resolvedCode == "ko" }
 
-    init(host: HostController, show: @escaping () -> Void, update: @escaping () -> Void, connect: @escaping () -> Void) {
+    init(host: HostController, show: @escaping () -> Void, update: @escaping () -> Void, connect: @escaping () -> Void,
+         refreshStatus: @escaping () -> Void = {}) {
         self.host = host
         self.show = show
         self.update = update
         self.connect = connect
+        self.refreshStatus = refreshStatus
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(languageChanged),
+                                               name: AppLanguage.didChangeNotification, object: nil)
     }
 
     func install(_ controller: HubViewController?) {
-        guard let vc = controller, chrome !== vc.chrome,
-              let menu = NSApp.mainMenu, let app = menu.items.first?.submenu else { return }
-        chrome = vc.chrome
+        guard let menu = NSApp.mainMenu, mainMenu !== menu || self.controller !== controller else { return }
+        mainMenu = menu
+        self.controller = controller
+        guard let vc = controller, let app = menu.items.first?.submenu else { return }
         vc.chrome.bar.connect = connect
         let ko = korean
         let about = app.insertItem(withTitle: ko ? "Bareum Remote 정보" : "About Bareum Remote",
@@ -57,10 +67,18 @@ final class BareumMenus: NSObject, NSMenuDelegate {
         }
     }
 
+    @objc private func languageChanged() {
+        guard let mainMenu, NSApp.mainMenu === mainMenu else { return }
+        AppDelegate.installMainMenu(on: NSApp)
+        install(controller)
+        refreshStatus()
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === accessMenu, let chrome else { return }
         let fresh = chrome.actions.accessMenu(settingsOnly: false)
         for (item, next) in zip(menu.items, fresh.items) {
+            item.title = next.title
             item.isEnabled = next.isEnabled
             item.state = next.state
         }
@@ -75,27 +93,52 @@ final class BareumMenus: NSObject, NSMenuDelegate {
     }
     @objc private func refresh() { show(); chrome?.actions.model.refreshPeers() }
 
-    private func line(_ status: BareumStatus) -> BareumStatusLine {
-        let permissions = PlatformPermissions.status()
-        return BareumStatusLine(status, korean: korean, connections: BareumConnection.current(host.bareumAccess),
-                                permissions: ["screen", "control"].filter { permissions[$0] != true }.count,
-                                online: host.access != nil, error: host.networkError,
-                                lan: host.directConfig.enabled, lanFailed: host.directError != nil,
-                                installed: host.access != nil || TSAccess.isInstalled())
+    func checkTailnet(_ status: BareumStatus, read: () async throws -> URL = TSAccess.bareumReadTailnetURL) async {
+        guard !tailnetCheckInFlight, status.phase == .running, status.tailnetEnabled, let access = host.access else { return }
+        let revision = host.bareumTailnetRevision
+        tailnetCheckInFlight = true
+        defer { tailnetCheckInFlight = false }
+        let checkError: String?
+        do {
+            let url = try await read()
+            checkError = url == access.url ? nil : TSAccess.AccessError.reconnecting.errorDescription
+        } catch {
+            checkError = error.localizedDescription
+        }
+        guard revision == host.bareumTailnetRevision, host.bareumAccess?.gate.credentials.tailnetEnabled != false,
+              checkError != host.bareumTailnetCheckError else { return }
+        host.bareumTailnetCheckError = checkError
+        refreshStatus()
     }
 
-    func render(_ item: NSStatusItem, status: BareumStatus) -> Bool {
-        let current = line(status)
-        let tooltip = [current.text, current.countTitle, current.original].compactMap { $0 }.joined(separator: "\n")
-        let changed = item.button?.toolTip != tooltip
+    func line(_ status: BareumStatus) -> BareumStatusLine {
+        let permissions = PlatformPermissions.status()
+        let online = host.bareumTailnetURL != nil
+        let lan = host.bareumLANListener.port != nil
+        return BareumStatusLine(status, korean: korean, connections: BareumConnection.current(host.bareumAccess),
+                                permissions: ["screen", "control"].filter { permissions[$0] != true }.count,
+                                online: online, error: host.bareumTailnetError,
+                                lan: lan, lanFailed: host.directError != nil || (host.directConfig.enabled && !lan),
+                                lanPortChangeFailed: host.bareumPortChangeFailed, installed: online || TSAccess.isInstalled())
+    }
+
+    @discardableResult
+    func render(_ button: NSButton?, status: BareumStatus, line current: BareumStatusLine) -> Bool {
+        let tooltip = [current.text, current.countTitle, current.additionalLANWarning, current.original].compactMap { $0 }.joined(separator: "\n")
         let warning = status.original.hasPresence ? (korean ? "경고" : "Warning") : nil
-        item.button?.title = status.blockedText(.menuTitle, korean: korean) ?? current.countTitle ?? warning ?? ""
-        item.button?.toolTip = tooltip
+        let title = status.blockedText(.menuTitle, korean: korean) ?? current.countTitle ?? warning ?? ""
+        let changed = button?.title != title || button?.toolTip != tooltip
+        button?.title = title
+        button?.toolTip = tooltip
         return changed
     }
 
-    func header(_ menu: NSMenu, status: BareumStatus) {
-        let current = line(status)
+    func refreshStatusSurfaces(model: HubViewModel?, button: NSButton?, status: BareumStatus) -> Bool {
+        model?.refreshLocal()
+        return render(button, status: status, line: line(status))
+    }
+
+    func header(_ menu: NSMenu, status: BareumStatus, line current: BareumStatusLine) {
         let item = menu.addItem(withTitle: current.text, action: nil, keyEquivalent: "")
         let dot = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { _ in
             current.tone.color.setFill()
@@ -107,12 +150,21 @@ final class BareumMenus: NSObject, NSMenuDelegate {
             let list = menu.addItem(withTitle: count + (korean ? " · 연결 끊기" : " · Disconnect"), action: nil, keyEquivalent: "")
             list.submenu = Self.connections(current.connections, required: status.requireCode, target: self, selector: #selector(disconnect(_:)))
         }
+        if let message = current.additionalLANWarning { menu.addItem(withTitle: message, action: nil, keyEquivalent: "") }
         if let message = current.original { menu.addItem(withTitle: message, action: nil, keyEquivalent: "") }
         if status.phase == .running {
             menu.addItem(.separator())
             menu.addItem(withTitle: korean ? "다른 기기" : "Other Devices", action: nil, keyEquivalent: "")
         }
     }
+
+    func addConnectItem(to menu: NSMenu, line: BareumStatusLine) {
+        guard line.fix == .connect else { return }
+        let title = AppLanguage.t("menu.connectTailscale")
+        menu.addItem(withTitle: title, action: #selector(reconnect), keyEquivalent: "").target = self
+    }
+
+    @objc private func reconnect() { connect() }
 
     static func connections(_ sessions: [BareumConnection], required: Bool, target: AnyObject, selector: Selector) -> NSMenu {
         let ko = AppLanguage.shared.resolvedCode == "ko"

@@ -111,9 +111,11 @@ final class BareumStatusBar {
             sessions.action = #selector(list)
         }
         fix.isHidden = line.fix == nil
-        fix.title = line.fixTitle ?? ""
+        fix.attributedTitle = NSAttributedString(string: line.fixTitle ?? "", attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+            .foregroundColor: line.fix == .require ? NSColor.white : NSColor.labelColor
+        ])
         fix.bezelColor = line.fix == .require ? .systemOrange : nil
-        fix.contentTintColor = line.fix == .require ? .white : .labelColor
         fix.refresh()
         sessions.refresh()
         fix.action = line.fix == .require ? #selector(requireCode) : #selector(reconnect)

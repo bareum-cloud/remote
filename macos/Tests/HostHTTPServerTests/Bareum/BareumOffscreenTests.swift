@@ -5,7 +5,7 @@ import XCTest
 #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
 extension UITestHarness {
     enum Scene: String, CaseIterable {
-        case ready, one, two, open, openConnected, blocked, permissions, lan, devices, empty, disabled, approval
+        case ready, one, two, open, openConnected, blocked, permissions, lan, lanPortFailed, starting, devices, empty, disabled, approval
     }
 
     static func connections(_ count: Int, korean: Bool = true) -> [BareumConnection] {
@@ -18,6 +18,11 @@ extension UITestHarness {
         HubViewModel(host: host, onSyncTailnet: { $0() }, onOpenPeer: { _ in }, onPeersUpdated: { _ in }, readRecent: { [:] })
     }
 
+    private static func labels(in view: NSView) -> [NSTextField] {
+        if let label = view as? NSTextField, !label.isHiddenOrHasHiddenAncestor { return [label] }
+        return view.subviews.flatMap { labels(in: $0) }
+    }
+
     // 앱 실행과 서버 없이 시험용 창의 내용만 비트맵으로 그린다. 창을 화면에 올리지 않는다.
     static func offscreen(_ scene: Scene, dark: Bool, korean: Bool, output: URL?) throws {
         let lang = AppLanguage.shared
@@ -27,10 +32,10 @@ extension UITestHarness {
         let model = model(HostController())
         model.serviceHooks.launchAtLoginStatus = { scene == .approval ? .requiresApproval : .enabled }
         let blocked = scene == .blocked
-        let status = BareumStatus(server: .listening, remoteBlocked: blocked,
+        let status = BareumStatus(server: scene == .starting ? .starting : .listening, remoteBlocked: blocked || scene == .starting,
                                   original: .init(app: blocked ? .present : .absent, daemon: .absent, serve: .absent),
                                   requireCode: scene != .open && scene != .openConnected,
-                                  needsReview: blocked, tailnetEnabled: scene != .disabled)
+                                  needsReview: blocked, tailnetEnabled: scene != .disabled && scene != .starting && scene != .lanPortFailed)
         let controller = HubViewController(model: model, bareumStatusOverride: status)
         let win = HubWindow(contentViewController: controller)
         win.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -45,7 +50,7 @@ extension UITestHarness {
         chrome.sampleConnections = connections(count, korean: korean)
         let devices = scene == .devices || scene == .empty
         if devices { chrome.select(.devices) }
-        let lan = scene == .lan
+        let lan = scene == .lan || scene == .lanPortFailed
         let peers = [
             DesktopPeer(id: "desk", name: korean ? "서재 MacBook Pro" : "Study MacBook Pro", available: true,
                         latencyMs: 12, networkPath: "direct", deviceType: "laptop"),
@@ -59,9 +64,11 @@ extension UITestHarness {
                              launchAtLogin: true, lockScreenAccess: false, connections: count, peers: scene == .empty ? [] : peers,
                              incomingPeerIDs: [], connectingPeerIDs: [], wakingPeerIDs: [], peerWakeFeedback: [:],
                              copiedPeerID: nil, discovering: false, discoveryError: nil, copied: false,
-                             directEnabled: lan, directPort: BareumIdentity.lanPort, directToken: BareumAccess.newCode(replacing: ""),
+                             directEnabled: lan, bareumLANPort: lan ? BareumIdentity.lanPort : nil,
+                             bareumPortChangeFailed: scene == .lanPortFailed, directPort: BareumIdentity.lanPort, directToken: BareumAccess.newCode(replacing: ""),
                              directInterfaces: [.init(name: "en0", address: "192.0.2.24", label: "Wi-Fi · 192.0.2.24")],
-                             selectedDirectAddress: "192.0.2.24", directError: nil, directCopied: false,
+                             selectedDirectAddress: "192.0.2.24", directError: scene == .lanPortFailed ? "Port in use" : nil,
+                             directCopied: false,
                              shareTab: lan ? .direct : .tailscale, aiCopiedTarget: nil, updaterState: .idle, appVersion: "1.2.2")
         controller.render(state, force: true)
         let natural = ceil(controller.naturalContentHeight())
@@ -76,7 +83,7 @@ extension UITestHarness {
         XCTAssertEqual(view.bounds.width, 500)
         XCTAssertEqual(view.bounds.height, height)
         XCTAssertEqual(chrome.bar.view.frame.height, 31)
-        XCTAssertEqual(chrome.access.view.isHidden, devices || blocked)
+        XCTAssertEqual(chrome.access.view.isHidden, devices || blocked || scene == .starting)
         XCTAssertEqual(chrome.original.view.isHidden, !blocked)
         XCTAssertEqual(chrome.bar.sessions.isHidden, count == 0)
         switch scene {
@@ -86,8 +93,24 @@ extension UITestHarness {
         default: XCTAssertEqual(chrome.bar.sessions.title, "")
         }
         XCTAssertEqual(chrome.lanWarning.isHidden, !lan)
+        if scene == .starting {
+            XCTAssertFalse(chrome.notice.view.isHidden)
+            XCTAssertTrue(chrome.notice.button.isHidden)
+        }
+        if scene == .lanPortFailed {
+            let message = BareumStatusLine.portChangeError(korean: korean)
+            XCTAssertTrue(chrome.bar.detail.stringValue.contains(message))
+            XCTAssertTrue(labels(in: controller.directCard.view).contains { $0.stringValue.contains(message) })
+            XCTAssertNotNil(state.directShareURL)
+            XCTAssertNotNil(state.directQRURL)
+            if case .fill(let color, _, _) = controller.directTabBtn.dot.style {
+                XCTAssertEqual(color, .systemGreen)
+            } else { XCTFail("LAN 탭에 상태 점이 없습니다") }
+        }
         XCTAssertEqual(controller.launchAtLoginCheckbox.state, scene == .approval ? .mixed : .on)
         if scene == .open || scene == .openConnected {
+            let attributes = chrome.bar.fix.attributedTitle.attributes(at: 0, effectiveRange: nil)
+            XCTAssertEqual(attributes[.foregroundColor] as? NSColor, .white)
             let detail = chrome.bar.detail
             XCTAssertGreaterThanOrEqual(detail.frame.width + 1, detail.intrinsicContentSize.width)
         }
