@@ -33,9 +33,9 @@ final class BareumMenus: NSObject, NSMenuDelegate {
         guard let vc = controller, let app = menu.items.first?.submenu else { return }
         vc.chrome.bar.connect = connect
         let ko = korean
-        let about = app.insertItem(withTitle: ko ? "Bareum Remote 정보" : "About Bareum Remote",
-                                   action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "", at: 0)
-        about.target = NSApp
+        let about = app.insertItem(withTitle: ko ? "Bareum Remote 정보" : "About Bareum Remote", // Bareum
+                                   action: #selector(showAbout), keyEquivalent: "", at: 0) // Bareum
+        about.target = self // Bareum
         if vc.model.updater.updatesConfigured {
             app.insertItem(withTitle: AppLanguage.t("menu.checkUpdates"), action: #selector(check), keyEquivalent: "", at: 1).target = self
         }
@@ -85,6 +85,7 @@ final class BareumMenus: NSObject, NSMenuDelegate {
     }
 
     @objc private func check() { update() }
+    @objc private func showAbout() { BareumSourceOffer.showAbout(korean: korean) } // Bareum
     @objc private func openHelp() { BareumIdentity.openTroubleshooting?() }
     @objc private func selectTab(_ item: NSMenuItem) {
         guard let tab = BareumChrome.Tab(rawValue: item.tag) else { return }

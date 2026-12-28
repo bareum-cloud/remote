@@ -14,6 +14,9 @@ from importlib import import_module
 from pathlib import Path
 from unittest.mock import patch
 
+from bareum_artwork import verify_artwork
+from bareum_source_offer import read_source_url
+
 PACKAGE = import_module("bareum-package")
 INSTALLATION = import_module("bareum-installation")
 ROOT = Path(__file__).resolve().parents[1]
@@ -252,14 +255,14 @@ def check_internal_names():
             check(candidate.read_bytes().decode("utf-8", errors="ignore"), "작업 파일")
     print("check_internal_names OK")
 
-def check_bundle(app):
+def check_bundle(app, *, run_cli=True):
     contents = app / "Contents"
     with (contents / "Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
     assert [info[k] for k in ("CFBundleIdentifier", "CFBundleExecutable",
                               "CFBundleDisplayName", "CFBundleShortVersionString",
-                              "UPDATE_BASE_URL")] == ["cloud.bareum.remote-host", "BareumRemoteHost",
-                                                      "Bareum Remote", "1.2.2", ""]
+                              "UPDATE_BASE_URL", "BAREUM_SOURCE_URL")] == [
+        "cloud.bareum.remote-host", "BareumRemoteHost", "Bareum Remote", "1.2.3", "", read_source_url()]
     daemons = list((contents / "Library/LaunchDaemons").glob("*.plist"))
     assert [path.name for path in daemons] == ["cloud.bareum.remote-host.daemon.plist"]
     with daemons[0].open("rb") as stream:
@@ -277,12 +280,16 @@ def check_bundle(app):
     assert (web / "i18n/ko.json").is_file()
     html = (web / "index.html").read_text()
     assert "apple-itunes-app" not in html and "<title>Bareum Remote</title>" in html
-    assert (resources / "TailRemote.icns").read_bytes() != (ROOT / "macos/Packaging/TailRemote.icns").read_bytes()
-    assert (resources / "NOTICE.bareum.md").is_file()
+    assert info["CFBundleIconFile"] == "TailRemote.icns"
+    verify_artwork(contents, info["CFBundleDisplayName"])
+    for name in ("LICENSE", "NOTICE.bareum.md", "THIRD_PARTY_LICENSES.md"):
+        assert (resources / name).read_bytes() == (ROOT / name).read_bytes(), name
     for path in contents.rglob("*"):
         if path.is_file():
             assert b"tailremote.com" not in path.read_bytes().lower(), path.name
 
+    if not run_cli:
+        return
     exec_path = contents / "MacOS" / info["CFBundleExecutable"]
     # 꾸러미 시험에서는 자식 프로세스와 접속을 막는다.
     profile = '(version 1)(allow default)(deny network*)' + (
@@ -309,6 +316,7 @@ def check_bundle(app):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bundle", type=Path)
+    parser.add_argument("--no-app-exec", action="store_true", help="inspect the bundle without running its executable")
     args = parser.parse_args()
     for check in (check_cli_contract, check_uninstall_command_support, check_marks, check_sources,
                   check_virtual_display, check_private_literals):
@@ -316,7 +324,7 @@ def main():
         print(check.__name__ + " OK")
     check_internal_names()
     if args.bundle:
-        check_bundle(args.bundle.resolve(strict=True))
+        check_bundle(args.bundle.resolve(strict=True), run_cli=not args.no_app_exec)
         print("check_bundle OK")
 
 

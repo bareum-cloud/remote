@@ -1,0 +1,19 @@
+.bareum-source-offer {
+  color: #a8d0ff;
+  text-decoration: underline;
+}
+
+#panelContent .bareum-source-offer {
+  display: inline-block;
+  margin-block-end: 8px;
+  text-decoration: underline;
+}
+
+.bareum-source-offer [lang="ko"],
+html[lang|="ko"] .bareum-source-offer [lang="en"] {
+  display: none;
+}
+
+html[lang|="ko"] .bareum-source-offer [lang="ko"] {
+  display: inline;
+}

@@ -145,7 +145,7 @@ open "/Applications/Bareum Remote.app"
 sleep 5; pgrep -fl "Bareum Remote.app/Contents/MacOS/BareumRemoteHost"
 ```
 
-Expected: `1.2.2` or later, a line that starts with `Bareum Remote`, and one line for the running app.
+Expected: `1.2.3` or later, a line that starts with `Bareum Remote`, and one line for the running app.
 
 ## 7. What only the person can do
 

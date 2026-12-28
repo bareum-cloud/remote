@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 macos_dir=$PWD
 repo_dir=$(cd .. && pwd)
+python3 "$repo_dir/scripts/bareum-package.py" --check-source-url # Bareum
 
 if [[ -n "${UPDATE_BASE_URL:-}" ]]; then
     printf '%s\n' 'UPDATE_BASE_URL must be empty for this build.' >&2

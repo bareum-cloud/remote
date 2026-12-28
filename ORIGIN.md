@@ -68,19 +68,22 @@ There is no 1.0 or 1.1 of Bareum Remote. The first version is 1.2.0, to match th
 | 1.2.0 | 24 December 2026 | An access code over Tailscale as well as on LAN / VPN. A list of connected devices, each of which can be disconnected, and a notification on connection. A separate switch for Tailscale. Remote Caps Lock switches the input source. Own name, settings, ports (7453 and 7454) and command. TailRemote's update server is not used |
 | 1.2.1 | 28 December 2026 | Terminal commands and output brought in line with TailRemote 2.4.0. `status` also shows the access code |
 | 1.2.2 | 28 December 2026 | Three tabs, an access code card, a status bar and menus. Opening other devices in Bareum Remote Viewer. Fixes to the code requirement and to how LAN / VPN is shown |
+| 1.2.3 | 29 December 2026 | Bareum artwork across the app bundle, source links in the web and Mac interfaces, bundled third-party notices, and checks for macOS builds |
 
 The full list is in [CHANGELOG.bareum.md](CHANGELOG.bareum.md) (Korean).
 
 ### Files
 
-Compared with TailRemote `f35f252`, as of the commit that adds `INSTALL.md`: 72 files added, 58 modified, 1 deleted.
+The list below records the changes from TailRemote `f35f252` through Bareum Remote 1.2.3.
 
 **Added**
 
-- `macos/Sources/TailRemote/Bareum/`: 31 files, one of which is `Vendor/InputSourceSwitcher.swift`
-- `macos/Tests/Bareum/`: 2 files, and `macos/Tests/HostHTTPServerTests/Bareum/`: 20 files
+- `macos/Sources/TailRemote/Bareum/`, including `Vendor/InputSourceSwitcher.swift` and the source offer in the About panel
+- `macos/Tests/Bareum/` and `macos/Tests/HostHTTPServerTests/Bareum/`
+- `macos/Packaging/BareumSourceURL.txt`
 - `macos/bareum-install.sh`, `macos/bareum-package.sh`, `macos/bareum-uninstall.sh`
 - `scripts/bareum-installation.py`, `scripts/bareum-package.py`, `scripts/test-bareum-host.py`, `scripts/upstream-check.sh`
+- `scripts/bareum_artwork.py`, `scripts/bareum_source_offer.py`, `scripts/bareum-source.css` and `scripts/test-bareum-package.py`
 - `docs/bareum/`: 5 files
 - `CHANGELOG.bareum.md`, `INSTALL.md`, `INSTALL.ko.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
 
@@ -90,10 +93,13 @@ Compared with TailRemote `f35f252`, as of the commit that adds `INSTALL.md`: 72 
   Every line we added to these ends with `// Bareum`
 - `README.md`, `SECURITY.md`, 3 issue templates and the pull request template: rewritten for this app
 - `SKILL.md`, `docs/DEVELOPMENT.md` and the 8 files in `docs/i18n/`: a note at the top only
+- `.github/workflows/ci-checks.yml` runs tests and verifies a Bareum Remote macOS bundle
 
 **Deleted**
 
 - `.github/FUNDING.yml`, the button for donating to TailRemote's developer
+- `.github/workflows/close-prs.yml`, which commented on and closed external PRs under the TailRemote name
+- `.github/workflows/build-windows.yml` and `.github/workflows/release.yml`, which built TailRemote artifacts
 
 To see it for yourself:
 
@@ -107,10 +113,10 @@ Identical to TailRemote `f35f252`, by `git diff`:
 
 - the folders `windows/`, `linux/`, `web/`, `tailrtc/`, `shared/` and `tests/`
 - `LICENSE`, `THIRD_PARTY_LICENSES.md` and `CHANGELOG.md`
-- `.github/workflows/`, `docs/assets/`, `macos/Packaging/`, `macos/Package.swift`, `macos/build.sh`, `macos/install.sh` and `macos/release.sh`
+- `docs/assets/`, the original files in `macos/Packaging/`, `macos/Package.swift`, `macos/build.sh`, `macos/install.sh` and `macos/release.sh`
 
-`web/` is unchanged in this repository, but the copy inside a built app is not. `scripts/bareum-package.py` replaces the product name
-and the addresses at tailremote.com in it, removes the App Store banner and adds the translations.
+`scripts/bareum-package.py` replaces the product name, TailRemote URLs and icons in the bundled copy of `web/`, removes the
+App Store banner, and adds translations and the source offer.
 
 ## Names and icons
 
@@ -119,16 +125,19 @@ sponsored by or supported by** any of them. Their names are used here to state w
 
 | File | Whose | In the built app? |
 |---|---|---|
-| `web/icon.svg` | TailRemote's icon | **Yes, unchanged.** The web page uses it as the browser tab icon, in its header and in the web app manifest |
-| `web/icon-180.png` | TailRemote's icon | No. The app makes this image from its own icon |
+| `web/icon.svg` | TailRemote's icon | Replaced by Bareum Remote's artwork for the browser tab, connection card and web app manifest |
+| `web/icon-180.png` | TailRemote's icon | Replaced by a 180 × 180 PNG of Bareum Remote's artwork for the web app manifest and Apple touch icon |
 | `macos/Packaging/TailRemote.icns` | TailRemote's icon | No. The packaging script draws our own icon over it. Only the file name stays |
+| Mac menu bar icon | Drawn from TailRemote's logo in the original app | The app uses a monochrome version of Bareum Remote's artwork |
 | `docs/assets/`, `windows/Packaging/TailRemote.ico` | TailRemote's artwork | No. They are in the repository only |
 
 The Swift module and some internal names are still `TailRemote`.
+Packaging checks SHA-256 hashes for the original artwork and verifies the bundled icons, web app manifest and startup screen references.
 
 ## Copyright notices, license and authorship
 
 - `LICENSE` and `THIRD_PARTY_LICENSES.md` are byte for byte the same as in TailRemote.
+- The app bundle includes `LICENSE`, `NOTICE.bareum.md` and `THIRD_PARTY_LICENSES.md`.
 - The source files of TailRemote that we modified have no copyright line at the top in TailRemote either, so there was none to keep or lose.
 - No copyright or license notice was removed from a source file. The rewritten `README.md` still names the license, the author and the notices.
 - TailRemote's 571 commits are in this repository with their original authors and hashes.
@@ -138,8 +147,10 @@ The Swift module and some internal names are still `TailRemote`.
 Section 13 of the AGPL 3.0 is about offering the source to people who use a modified version over a network.
 
 - The source is at https://github.com/bareum-cloud/remote.
-- **As of version 1.2.2, neither the web page the app serves nor its window has a link to it.** The address is only in `NOTICE.bareum.md`,
-  which is inside the app.
+- Starting with 1.2.3, **Source code · AGPL-3.0** is available in English and Korean on the web sign-in screen, in the stream settings
+  after connecting and in About Bareum Remote. The web links suppress the referrer and open separately from the remote session.
+- If you build a modified version, set `macos/Packaging/BareumSourceURL.txt` to the HTTPS address for that version's source code.
+  Packaging fails if the URL is empty or invalid.
 
 ## What we could not confirm
 

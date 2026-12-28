@@ -1,6 +1,6 @@
 파일	추가	제거	까닭
 macos/Sources/TailRemote/AITroubleshoot.swift	1	1	도움말 URL 설정
-macos/Sources/TailRemote/App.swift	63	44	서버 시작과 끝에 관문을 연결하고 게시 전 준비 및 테일넷 확인, 끈 테일넷과 읽지 못한 설정의 게시 제거, 종료할 때 게시 제거, 끝나는 중인 앱 기다리기, 내려받기 직전 접속 확인, 자동 로그인 등록 제거, 메뉴 상태 연결과 Viewer 열기, 접속 메뉴 설치 · 실제 수신 포트와 세션 변경을 메뉴에 연결하고 메뉴를 열 때 로컬 Tailscale 상태 확인
+macos/Sources/TailRemote/App.swift	62	131	서버 시작과 끝에 관문을 연결하고 게시 전 준비 및 테일넷 확인, 끈 테일넷과 읽지 못한 설정의 게시 제거, 종료할 때 게시 제거, 끝나는 중인 앱 기다리기, 내려받기 직전 접속 확인, 자동 로그인 등록 제거, 메뉴 상태 연결과 Viewer 열기, 접속 메뉴 설치 · 실제 수신 포트와 세션 변경을 메뉴에 연결하고 메뉴를 열 때 로컬 Tailscale 상태 확인와 Bareum Remote 아이콘
 macos/Sources/TailRemote/CLI.swift	235	281	TailRemote 명령과 상태 출력, 로컬 요청 보호와 관문 확인, 로그인 상태와 제거 명령, 종료 대기
 macos/Sources/TailRemote/DirectNetwork.swift	9	12	LAN 기본 포트와 설정 경로, TailRemote 포트 거절, 읽지 못한 설정 구분과 사본, 코드 저장 때 세대 번호 갱신
 macos/Sources/TailRemote/DirectNetworkBonjour.swift	6	4	광고 차단을 테일넷 게시와 분리

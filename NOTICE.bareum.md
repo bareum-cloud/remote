@@ -1,4 +1,4 @@
-# Bareum Remote 1.2.2 소프트웨어 고지 / Software notices
+# Bareum Remote 1.2.3 소프트웨어 고지 / Software notices
 
 소스 / Source: https://github.com/bareum-cloud/remote
 
@@ -20,9 +20,9 @@ The Bareum Remote host app is a modified version of [TailRemote at commit f35f25
 
 The input source switching code comes from [cokactail 5ccc0c6](https://github.com/kstost/cokactail/commit/5ccc0c6d822233d9c9eec781a9400438c83714d3), which is also licensed under the GNU AGPL 3.0.
 
-앱에 들어 있는 Mbed TLS를 비롯한 다른 구성 요소의 고지는 저장소의 [THIRD_PARTY_LICENSES.md](https://github.com/bareum-cloud/remote/blob/main/THIRD_PARTY_LICENSES.md)에 있습니다.
+앱에 들어 있는 Mbed TLS를 비롯한 다른 구성 요소의 고지는 앱 꾸러미와 저장소의 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)에 있습니다.
 
-Notices for Mbed TLS, which is built into the app, and for other components are in [THIRD_PARTY_LICENSES.md](https://github.com/bareum-cloud/remote/blob/main/THIRD_PARTY_LICENSES.md) in the repository.
+Notices for Mbed TLS, which is built into the app, and for other components are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) in the app bundle and repository.
 
 입력 소스 전환 코드의 일부는 [macism](https://github.com/laishulu/macism)에서 가져왔습니다. macism의 MIT 고지를 아래에 싣습니다.
 

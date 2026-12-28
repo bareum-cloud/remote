@@ -145,7 +145,7 @@ open "/Applications/Bareum Remote.app"
 sleep 5; pgrep -fl "Bareum Remote.app/Contents/MacOS/BareumRemoteHost"
 ```
 
-`1.2.2` 이상, `Bareum Remote`로 시작하는 한 줄, 실행 중인 앱 한 줄이 나와야 합니다.
+`1.2.3` 이상, `Bareum Remote`로 시작하는 한 줄, 실행 중인 앱 한 줄이 나와야 합니다.
 
 ## 7. 사람만 할 수 있는 것
 

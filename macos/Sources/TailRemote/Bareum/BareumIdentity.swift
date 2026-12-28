@@ -33,6 +33,7 @@ enum BareumIdentity {
 
     static let updateManifestURL = httpsURL(for: "UPDATE_BASE_URL")?.appendingPathComponent("latest.json")
     static let helpURL = httpsURL(for: "BAREUM_HELP_URL")
+    static let sourceURL = httpsURL(for: "BAREUM_SOURCE_URL") // Bareum
     static let updatesDisabledMessage = "Updates are disabled in this build."
 
     static var settingsPath: String { settingsDirectory + "/settings.json" }

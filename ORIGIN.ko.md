@@ -67,19 +67,22 @@ Bareum Remote에는 1.0과 1.1이 없습니다. 뷰어와 맞추어 1.2.0이 첫
 | 1.2.0 | 2026년 12월 24일 | LAN / VPN뿐 아니라 Tailscale에서도 접속 코드를 묻습니다. 접속한 기기를 보고 한 기기씩 끊으며, 접속하면 알림이 옵니다. Tailscale만 따로 끌 수 있습니다. 원격 Caps Lock이 입력 소스를 바꿉니다. 이름, 설정, 포트(7453, 7454), 명령을 나누었습니다. TailRemote의 업데이트 서버를 쓰지 않습니다 |
 | 1.2.1 | 2026년 12월 28일 | 터미널 명령과 출력을 TailRemote 2.4.0에 맞추었습니다. `status`에 접속 코드도 나옵니다 |
 | 1.2.2 | 2026년 12월 28일 | 세 탭, 접속 코드 카드, 상태바, 메뉴가 생겼습니다. 다른 기기를 Bareum Remote Viewer로 엽니다. 코드 요구와 LAN / VPN 표시의 문제를 고쳤습니다 |
+| 1.2.3 | 2026년 12월 29일 | 꾸러미에 바름 아이콘을 쓰고, 웹과 Mac 앱에 소스 링크를 표시합니다. 제삼자 고지를 꾸러미에 넣고 Mac 빌드 자동 검사를 고쳤습니다 |
 
 전체 목록은 [CHANGELOG.bareum.md](CHANGELOG.bareum.md)에 있습니다.
 
 ### 파일
 
-`INSTALL.md`를 더한 커밋을 기준으로, TailRemote `f35f252`와 견주어 72개를 만들고 58개를 고치고 1개를 지웠습니다.
+TailRemote `f35f252`에서 Bareum Remote 1.2.3까지 바뀐 파일은 다음과 같습니다.
 
 **새로 만든 것**
 
-- `macos/Sources/TailRemote/Bareum/`: 31개. 그중 하나가 `Vendor/InputSourceSwitcher.swift`입니다
-- `macos/Tests/Bareum/`: 2개, `macos/Tests/HostHTTPServerTests/Bareum/`: 20개
+- `macos/Sources/TailRemote/Bareum/`에는 `Vendor/InputSourceSwitcher.swift`와 앱 정보 창의 소스 안내 코드 등이 있습니다.
+- `macos/Tests/Bareum/`, `macos/Tests/HostHTTPServerTests/Bareum/`
+- `macos/Packaging/BareumSourceURL.txt`
 - `macos/bareum-install.sh`, `macos/bareum-package.sh`, `macos/bareum-uninstall.sh`
 - `scripts/bareum-installation.py`, `scripts/bareum-package.py`, `scripts/test-bareum-host.py`, `scripts/upstream-check.sh`
+- `scripts/bareum_artwork.py`, `scripts/bareum_source_offer.py`, `scripts/bareum-source.css`, `scripts/test-bareum-package.py`
 - `docs/bareum/`: 5개
 - `CHANGELOG.bareum.md`, `INSTALL.md`, `INSTALL.ko.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
 
@@ -89,10 +92,13 @@ Bareum Remote에는 1.0과 1.1이 없습니다. 뷰어와 맞추어 1.2.0이 첫
   저희가 더한 줄은 모두 `// Bareum`으로 끝납니다
 - `README.md`, `SECURITY.md`, 이슈 양식 3개, PR 양식: 이 앱에 맞게 새로 썼습니다
 - `SKILL.md`, `docs/DEVELOPMENT.md`, `docs/i18n/`의 8개: 첫머리에 안내만 더했습니다
+- `.github/workflows/ci-checks.yml`은 시험을 실행하고 Bareum Remote Mac 꾸러미를 확인합니다.
 
 **지운 것**
 
 - `.github/FUNDING.yml`. TailRemote 개발자를 후원하는 단추입니다
+- `.github/workflows/close-prs.yml`은 TailRemote 이름으로 외부 PR에 댓글을 달고 닫던 자동화입니다.
+- `.github/workflows/build-windows.yml`과 `.github/workflows/release.yml`은 TailRemote 산출물을 만들던 자동화입니다.
 
 직접 확인하는 명령은 다음과 같습니다.
 
@@ -106,10 +112,10 @@ git diff --no-renames --name-status f35f2523b973c085f096e1505306072e11428e99 HEA
 
 - `windows/`, `linux/`, `web/`, `tailrtc/`, `shared/`, `tests/` 폴더
 - `LICENSE`, `THIRD_PARTY_LICENSES.md`, `CHANGELOG.md`
-- `.github/workflows/`, `docs/assets/`, `macos/Packaging/`, `macos/Package.swift`, `macos/build.sh`, `macos/install.sh`, `macos/release.sh`
+- `docs/assets/`, `macos/Packaging/`의 원본 파일, `macos/Package.swift`, `macos/build.sh`, `macos/install.sh`, `macos/release.sh`
 
-`web/`은 이 저장소에서는 그대로지만 빌드한 앱에 들어가는 사본은 다릅니다. `scripts/bareum-package.py`가 제품 이름과 tailremote.com의
-URL을 바꾸고, App Store 띠를 빼고, 번역을 넣습니다.
+`scripts/bareum-package.py`는 꾸러미에 넣는 `web/` 사본의 제품 이름, TailRemote URL, 아이콘을 바꾸고 App Store 띠를 뺍니다.
+번역과 소스 링크도 그 사본에 넣습니다.
 
 ## 이름과 아이콘
 
@@ -118,16 +124,19 @@ TailRemote, CokacRemote, cokactail, macism은 각 소유자의 이름입니다. 
 
 | 파일 | 누구의 것 | 빌드한 앱에 들어가나 |
 |---|---|---|
-| `web/icon.svg` | TailRemote의 아이콘 | **그대로 들어갑니다.** 웹 화면의 브라우저 탭 아이콘, 화면 위쪽, 웹 앱 매니페스트에 쓰입니다 |
-| `web/icon-180.png` | TailRemote의 아이콘 | 들어가지 않습니다. 앱이 자기 아이콘으로 이 그림을 만듭니다 |
+| `web/icon.svg` | TailRemote의 아이콘 | 브라우저 탭, 접속 카드, 웹 앱 매니페스트에는 Bareum Remote의 그림이 들어갑니다 |
+| `web/icon-180.png` | TailRemote의 아이콘 | 웹 앱 매니페스트와 Apple 터치 아이콘에는 Bareum Remote 그림의 180 × 180 PNG가 들어갑니다 |
 | `macos/Packaging/TailRemote.icns` | TailRemote의 아이콘 | 들어가지 않습니다. 꾸리는 스크립트가 저희 아이콘으로 덮어쓰고 파일 이름만 남습니다 |
+| Mac 메뉴 막대 아이콘 | 원본 앱에서 그리던 TailRemote 아이콘 | Bareum Remote 그림을 단색으로 표시합니다 |
 | `docs/assets/`, `windows/Packaging/TailRemote.ico` | TailRemote의 그림 | 들어가지 않습니다. 저장소에만 있습니다 |
 
 Swift 모듈과 일부 내부 이름은 아직 `TailRemote`입니다.
+꾸러미를 만들 때 원본 그림과 SHA-256 해시를 대조하고, 들어가는 아이콘, 웹 앱 매니페스트와 시작 화면의 참조를 확인합니다.
 
 ## 저작권 표시, 라이선스, 작성자 기록
 
 - `LICENSE`와 `THIRD_PARTY_LICENSES.md`는 TailRemote의 것과 한 글자도 다르지 않습니다.
+- 앱 꾸러미에는 `LICENSE`, `NOTICE.bareum.md`, `THIRD_PARTY_LICENSES.md`가 들어갑니다.
 - 저희가 고친 TailRemote의 소스 파일은 TailRemote에서도 머리에 저작권 줄이 없습니다. 남기거나 잃을 줄이 없었습니다.
 - 소스 파일에서 저작권이나 라이선스 고지를 지운 곳은 없습니다. 새로 쓴 `README.md`에도 라이선스, 만든 사람, 고지를 적었습니다.
 - TailRemote의 커밋 571개가 작성자와 해시를 바꾸지 않은 채 이 저장소에 있습니다.
@@ -137,7 +146,8 @@ Swift 모듈과 일부 내부 이름은 아직 `TailRemote`입니다.
 AGPL 3.0의 13조는 고친 버전을 네트워크로 쓰는 사람에게 소스를 제공하는 것에 관한 조항입니다.
 
 - 소스는 https://github.com/bareum-cloud/remote 에 있습니다.
-- **1.2.2에는 앱이 보내는 웹 화면에도, 앱 창에도 이 URL로 가는 링크가 없습니다.** 앱 안에 든 `NOTICE.bareum.md`에만 적혀 있습니다.
+- 1.2.3부터 웹 로그인 화면, 접속 후 스트리밍 설정, Mac 앱의 「Bareum Remote 정보」에 한국어와 영어로 **소스 코드 · AGPL-3.0** 링크를 표시합니다. 웹 링크는 Referer를 보내지 않고 원격 접속과 별도로 열립니다.
+- 수정본을 꾸릴 때는 `macos/Packaging/BareumSourceURL.txt`에 그 수정본의 소스를 받을 HTTPS 주소를 적으십시오. URL이 비었거나 올바르지 않으면 꾸리기가 실패합니다.
 
 ## 확인하지 못한 것
 

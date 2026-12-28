@@ -31,7 +31,7 @@ body:
     attributes:
       label: Bareum Remote version / Bareum Remote 버전
       description: App menu → About Bareum Remote. 앱 메뉴 → 「Bareum Remote 정보」에 있습니다.
-      placeholder: 1.2.2
+      placeholder: 1.2.3
     validations:
       required: true
   - type: input
@@ -53,7 +53,7 @@ body:
     id: viewer
     attributes:
       label: What you connected with / 접속한 앱이나 브라우저
-      placeholder: Bareum Remote Viewer 1.2.2, Safari on iPad
+      placeholder: Bareum Remote Viewer 1.2.3, Safari on iPad
     validations:
       required: true
   - type: checkboxes
