@@ -15,8 +15,8 @@ opinion. What could not be confirmed is listed at the end.
 | | |
 |---|---|
 | Repository | https://github.com/LewisOrton/tailremote |
-| Commit | [`f35f2523b973c085f096e1505306072e11428e99`](https://github.com/LewisOrton/tailremote/commit/f35f2523b973c085f096e1505306072e11428e99), 22 December 2026 01:55 (Korean time) |
-| Version | 2.4.0, two commits after the tag `v2.4.0` |
+| Commit | [`28e6ea60d7825843161a8447ddccc0a96d4c4b8b`](https://github.com/LewisOrton/tailremote/commit/28e6ea60d7825843161a8447ddccc0a96d4c4b8b), 27 December 2026 05:35 (Korean time) |
+| Version | Tag `v2.5.1` |
 | Copyright | "2025-2026 Lewis Orton" in `linux/packaging/deb/build-deb.sh`. `LICENSE` names no holder. cokactail's `NOTICE.md` writes it as "Copyright (C) Lewis Orton and TailRemote Contributors" |
 | License | GNU AGPL 3.0 |
 | Used in | The whole repository, except the files listed below as added |
@@ -45,9 +45,7 @@ opinion. What could not be confirmed is listed at the end.
 
 ### Third-party code that came with TailRemote
 
-[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) is TailRemote's file, unchanged. It covers Mbed TLS, the tables from Opus in
-`shared/TailOpus.c`, and the WebRTC test code. These also carry their own notice in place: `macos/Sources/RTCAudioDeviceSupport/LICENSE`,
-`shared/TailOpus.c` and the protocol files in `linux/protocols/`.
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) comes unchanged from TailRemote and covers Mbed TLS and the Opus tables in `shared/TailOpus.c`. That source file and the protocol files in `linux/protocols/` also carry notices.
 
 - Mbed TLS 3.6.4 is not stored here. `tailrtc/scripts/build_mbedtls_min.sh` downloads it, and it is linked into the Mac app.
 - macism is not in that file. Its notice is in `NOTICE.bareum.md`.
@@ -69,12 +67,13 @@ There is no 1.0 or 1.1 of Bareum Remote. The first version is 1.2.0, to match th
 | 1.2.1 | 28 December 2026 | Terminal commands and output brought in line with TailRemote 2.4.0. `status` also shows the access code |
 | 1.2.2 | 28 December 2026 | Three tabs, an access code card, a status bar and menus. Opening other devices in Bareum Remote Viewer. Fixes to the code requirement and to how LAN / VPN is shown |
 | 1.2.3 | 29 December 2026 | Bareum artwork across the app bundle, source links in the web and Mac interfaces, bundled third-party notices, and checks for macOS builds |
+| 1.3.0 | 29 December 2026 | Merged TailRemote 2.5.1, preserved input order and unreadable settings, and added a web sign-in limit message. The terminal keeps the 2.4.0 format |
 
 The full list is in [CHANGELOG.bareum.md](CHANGELOG.bareum.md) (Korean).
 
 ### Files
 
-The list below records the changes from TailRemote `f35f252` through Bareum Remote 1.2.3.
+The list below records the changes from TailRemote `28e6ea6` through Bareum Remote 1.3.0.
 
 **Added**
 
@@ -84,13 +83,14 @@ The list below records the changes from TailRemote `f35f252` through Bareum Remo
 - `macos/bareum-install.sh`, `macos/bareum-package.sh`, `macos/bareum-uninstall.sh`
 - `scripts/bareum-installation.py`, `scripts/bareum-package.py`, `scripts/test-bareum-host.py`, `scripts/upstream-check.sh`
 - `scripts/bareum_artwork.py`, `scripts/bareum_source_offer.py`, `scripts/bareum-source.css` and `scripts/test-bareum-package.py`
-- `docs/bareum/`: 5 files
+- `docs/bareum/`: 7 files
 - `CHANGELOG.bareum.md`, `INSTALL.md`, `INSTALL.ko.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
 
 **Modified**
 
-- `macos/Sources/TailRemote/`: 28 files. `macos/Sources/VirtualDisplay/`: 2 files. `macos/Tests/HostHTTPServerTests/`: 12 files.
+- `macos/Sources/TailRemote/`: 30 files. `macos/Sources/VirtualDisplay/`: 2 files. `macos/Tests/HostHTTPServerTests/`: 11 files.
   Every line we added to these ends with `// Bareum`
+- `web/panels.js` distinguishes the attempt limit from a connection failure after sign-in.
 - `README.md`, `SECURITY.md`, 3 issue templates and the pull request template: rewritten for this app
 - `SKILL.md`, `docs/DEVELOPMENT.md` and the 8 files in `docs/i18n/`: a note at the top only
 - `macos/build.sh` can defer web minification so the Bareum packager can add the source links before bundling JavaScript.
@@ -107,14 +107,14 @@ The list below records the changes from TailRemote `f35f252` through Bareum Remo
 To see it for yourself:
 
 ```sh
-git diff --no-renames --name-status f35f2523b973c085f096e1505306072e11428e99 HEAD
+git diff --no-renames --name-status 28e6ea60d7825843161a8447ddccc0a96d4c4b8b HEAD
 ```
 
 ### What is unchanged
 
-Identical to TailRemote `f35f252`, by `git diff`:
+Identical to TailRemote `28e6ea6`, by `git diff`:
 
-- the folders `windows/`, `linux/`, `web/`, `tailrtc/` and `shared/`
+- the folders `windows/`, `linux/`, `tailrtc/` and `shared/`
 - `LICENSE`, `THIRD_PARTY_LICENSES.md` and `CHANGELOG.md`
 - `docs/assets/`, the original files in `macos/Packaging/`, `macos/Package.swift`, `macos/install.sh` and `macos/release.sh`
 
@@ -144,7 +144,7 @@ Packaging checks SHA-256 hashes for the original artwork and verifies the bundle
   License 2.0 text for the statically linked Mbed TLS library.
 - The source files of TailRemote that we modified have no copyright line at the top in TailRemote either, so there was none to keep or lose.
 - No copyright or license notice was removed from a source file. The rewritten `README.md` still names the license, the author and the notices.
-- TailRemote's 571 commits are in this repository with their original authors and hashes.
+- This repository retains all 705 commits through TailRemote 2.5.1 with their original authors and hashes.
 
 ## Source code offer
 

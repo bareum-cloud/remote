@@ -17,14 +17,15 @@ There is **no ready-made download yet**. You build it from source.
 
 ## What is different from TailRemote
 
-It starts from TailRemote 2.4.0 (commit [`f35f252`](https://github.com/LewisOrton/tailremote/commit/f35f252)). Only the Mac app is changed.
+Bareum Remote 1.3.0 modifies the Mac app and web sign-in screen from TailRemote 2.5.1 (commit [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6)).
 
-| | TailRemote 2.4.0 | Bareum Remote |
+| | TailRemote 2.5.1 | Bareum Remote 1.3.0 |
 |---|---|---|
 | Access code over Tailscale | Not asked | Asked by default. You can turn it off |
 | Ports | Tailscale 7443, LAN / VPN 7444 | Tailscale 7453, LAN / VPN 7454 |
-| Terminal command | `tailremote` | `bareum-remote` |
-| Caps Lock from the remote side | Normal Caps Lock | Switches this Mac's input source |
+| Terminal command | `tailremote` | `bareum-remote` keeps the 2.4.0 commands and output format and omits `--version` |
+| Launch at login | Attempts registration on first launch | You turn it on in the app |
+| Caps Lock from the remote side | Normal Caps Lock | Switches this Mac's input source when Caps Lock switching is enabled |
 | Updates | Checks the TailRemote update server | No update check. You build a new version yourself |
 
 It also adds:
@@ -32,8 +33,10 @@ It also adds:
 - a list of connected devices, each of which you can disconnect, and a Mac notification when a device connects
 - a window with three tabs (**Tailscale**, **LAN / VPN**, **Other Devices**), an access code card and a status bar
 - a switch that turns off Tailscale access on its own
-- a pause after repeated wrong codes: five tries a minute from one IP address
+- a temporary block and a message on the next web sign-in attempt after five wrong codes in one minute from the same IP address over the same connection type
 - opening another device in Bareum Remote Viewer or in the browser
+
+Both apps submit the code automatically when all six fields are filled in on the web. When the Mac detects a focused text field during remote control, it tells the viewer whether the field is a password field and reports its position when available.
 
 The app has its own name, settings and ports, so it can run next to TailRemote. If both run, remember that TailRemote's own
 Tailscale address asks for no code.

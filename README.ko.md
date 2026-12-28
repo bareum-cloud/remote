@@ -16,14 +16,15 @@ Bareum Remote는 이 Mac의 화면을 다른 컴퓨터에서 보고 조작할 �
 
 ## TailRemote와 다른 점
 
-TailRemote 2.4.0(커밋 [`f35f252`](https://github.com/LewisOrton/tailremote/commit/f35f252))에서 시작했고 Mac 앱만 고쳤습니다.
+Bareum Remote 1.3.0은 TailRemote 2.5.1(커밋 [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6))을 바탕으로 Mac 앱과 웹 접속 화면을 고쳤습니다.
 
-| | TailRemote 2.4.0 | Bareum Remote |
+| | TailRemote 2.5.1 | Bareum Remote 1.3.0 |
 |---|---|---|
 | Tailscale 접속의 접속 코드 | 묻지 않음 | 기본으로 물음. 끌 수 있음 |
 | 포트 | Tailscale 7443, LAN / VPN 7444 | Tailscale 7453, LAN / VPN 7454 |
-| 터미널 명령 | `tailremote` | `bareum-remote` |
-| 원격에서 누른 Caps Lock | 일반 Caps Lock | 이 Mac의 입력 소스(한/영)를 바꿈 |
+| 터미널 명령 | `tailremote` | `bareum-remote`는 2.4.0의 명령과 출력 형식을 유지합니다. `--version`은 없습니다 |
+| 로그인 시 실행 | 첫 실행 시 자동 등록 시도 | 창에서 직접 켭니다 |
+| 원격에서 누른 Caps Lock | 일반 Caps Lock | Mac에서 Caps Lock 전환을 켜 둔 경우 입력 소스를 바꿈 |
 | 업데이트 | TailRemote 업데이트 서버를 확인 | 확인하지 않음. 새 버전은 직접 빌드 |
 
 더한 기능은 다음과 같습니다.
@@ -31,8 +32,10 @@ TailRemote 2.4.0(커밋 [`f35f252`](https://github.com/LewisOrton/tailremote/com
 - 접속한 기기를 보고 한 기기씩 끊을 수 있습니다. 기기가 접속하면 Mac 알림이 옵니다.
 - 창에 「Tailscale」, 「LAN / VPN」, 「다른 기기」 탭과 접속 코드 카드, 상태바가 있습니다.
 - Tailscale 접속만 따로 끌 수 있습니다.
-- 코드를 잇달아 틀리면 잠시 막습니다. IP 하나에서 1분에 다섯 번까지 넣을 수 있습니다.
+- 같은 접속 경로와 IP에서 1분 안에 코드를 다섯 번 틀리면 다음 시도부터 잠시 막고 웹 화면에 대기 안내를 표시합니다.
 - 다른 기기를 Bareum Remote Viewer나 브라우저로 엽니다.
+
+두 앱 모두 웹에서 코드 여섯 칸을 채우면 자동으로 제출합니다. 원격 조작 중 Mac에서 글자 입력 칸을 확인할 수 있으면 받는 앱이 접속한 기기에 암호 칸 여부와 확인 가능한 위치를 알립니다.
 
 이름, 설정, 포트를 나누어 TailRemote와 함께 쓸 수 있습니다. 함께 켜 두면 TailRemote의 Tailscale 주소는 코드를 묻지 않으니 주의하십시오.
 

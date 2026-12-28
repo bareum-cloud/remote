@@ -14,8 +14,8 @@ git과 파일, 공개 GitHub 저장소에서 2026년 12월 29일에 확인한 �
 | | |
 |---|---|
 | 저장소 | https://github.com/LewisOrton/tailremote |
-| 커밋 | [`f35f2523b973c085f096e1505306072e11428e99`](https://github.com/LewisOrton/tailremote/commit/f35f2523b973c085f096e1505306072e11428e99), 2026년 12월 22일 01:55(한국 시각) |
-| 버전 | 2.4.0. `v2.4.0` 태그보다 두 커밋 뒤입니다 |
+| 커밋 | [`28e6ea60d7825843161a8447ddccc0a96d4c4b8b`](https://github.com/LewisOrton/tailremote/commit/28e6ea60d7825843161a8447ddccc0a96d4c4b8b), 2026년 12월 27일 05:35(한국 시각) |
+| 버전 | `v2.5.1` 태그입니다 |
 | 저작권 표시 | `linux/packaging/deb/build-deb.sh`에 「2025-2026 Lewis Orton」. `LICENSE`에는 저작권자 이름이 없습니다. cokactail의 `NOTICE.md`는 「Copyright (C) Lewis Orton and TailRemote Contributors」라고 적습니다 |
 | 라이선스 | GNU AGPL 3.0 |
 | 쓴 곳 | 아래에 새로 만들었다고 적은 파일을 뺀 저장소 전체 |
@@ -44,9 +44,7 @@ git과 파일, 공개 GitHub 저장소에서 2026년 12월 29일에 확인한 �
 
 ### TailRemote에 들어 있던 다른 코드
 
-[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)는 TailRemote의 파일을 그대로 이어받은 것입니다. Mbed TLS, `shared/TailOpus.c`에 든 Opus의 표,
-WebRTC 시험 코드를 다룹니다. `macos/Sources/RTCAudioDeviceSupport/LICENSE`, `shared/TailOpus.c`, `linux/protocols/`의 파일에는
-각자의 고지도 그대로 있습니다.
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)는 TailRemote의 파일을 그대로 이어받았습니다. Mbed TLS와 `shared/TailOpus.c`에 든 Opus의 표를 다룹니다. `shared/TailOpus.c`와 `linux/protocols/`의 파일에도 각자의 고지가 있습니다.
 
 - Mbed TLS 3.6.4는 이 저장소에 없습니다. `tailrtc/scripts/build_mbedtls_min.sh`가 내려받고 Mac 앱에 링크됩니다.
 - macism은 그 파일에 없습니다. 고지는 `NOTICE.bareum.md`에 있습니다.
@@ -68,12 +66,13 @@ Bareum Remote에는 1.0과 1.1이 없습니다. 뷰어와 맞추어 1.2.0이 첫
 | 1.2.1 | 2026년 12월 28일 | 터미널 명령과 출력을 TailRemote 2.4.0에 맞추었습니다. `status`에 접속 코드도 나옵니다 |
 | 1.2.2 | 2026년 12월 28일 | 세 탭, 접속 코드 카드, 상태바, 메뉴가 생겼습니다. 다른 기기를 Bareum Remote Viewer로 엽니다. 코드 요구와 LAN / VPN 표시의 문제를 고쳤습니다 |
 | 1.2.3 | 2026년 12월 29일 | 꾸러미에 바름 아이콘을 쓰고, 웹과 Mac 앱에 소스 링크를 표시합니다. 제삼자 고지를 꾸러미에 넣고 Mac 빌드 자동 검사를 고쳤습니다 |
+| 1.3.0 | 2026년 12월 29일 | TailRemote 2.5.1을 병합했습니다. 입력 순서와 설정 저장을 고치고 웹에 시도 한도 안내를 더했습니다. 터미널은 2.4.0 형식을 유지합니다 |
 
 전체 목록은 [CHANGELOG.bareum.md](CHANGELOG.bareum.md)에 있습니다.
 
 ### 파일
 
-TailRemote `f35f252`에서 Bareum Remote 1.2.3까지 바뀐 파일은 다음과 같습니다.
+TailRemote `28e6ea6`에서 Bareum Remote 1.3.0까지 바뀐 파일은 다음과 같습니다.
 
 **새로 만든 것**
 
@@ -83,13 +82,14 @@ TailRemote `f35f252`에서 Bareum Remote 1.2.3까지 바뀐 파일은 다음과 
 - `macos/bareum-install.sh`, `macos/bareum-package.sh`, `macos/bareum-uninstall.sh`
 - `scripts/bareum-installation.py`, `scripts/bareum-package.py`, `scripts/test-bareum-host.py`, `scripts/upstream-check.sh`
 - `scripts/bareum_artwork.py`, `scripts/bareum_source_offer.py`, `scripts/bareum-source.css`, `scripts/test-bareum-package.py`
-- `docs/bareum/`: 5개
+- `docs/bareum/`: 7개
 - `CHANGELOG.bareum.md`, `INSTALL.md`, `INSTALL.ko.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
 
 **고친 것**
 
-- `macos/Sources/TailRemote/`: 28개, `macos/Sources/VirtualDisplay/`: 2개, `macos/Tests/HostHTTPServerTests/`: 12개. 이 파일들에
+- `macos/Sources/TailRemote/`: 30개, `macos/Sources/VirtualDisplay/`: 2개, `macos/Tests/HostHTTPServerTests/`: 11개. 이 파일들에
   저희가 더한 줄은 모두 `// Bareum`으로 끝납니다
+- `web/panels.js`에서 접속 시도 한도와 로그인 뒤 연결 실패를 구분합니다.
 - `README.md`, `SECURITY.md`, 이슈 양식 3개, PR 양식: 이 앱에 맞게 새로 썼습니다
 - `SKILL.md`, `docs/DEVELOPMENT.md`, `docs/i18n/`의 8개: 첫머리에 안내만 더했습니다
 - `macos/build.sh`에서 웹 압축을 미룰 수 있게 해 Bareum 꾸러미에 소스 링크를 먼저 넣습니다.
@@ -106,14 +106,14 @@ TailRemote `f35f252`에서 Bareum Remote 1.2.3까지 바뀐 파일은 다음과 
 직접 확인하는 명령은 다음과 같습니다.
 
 ```sh
-git diff --no-renames --name-status f35f2523b973c085f096e1505306072e11428e99 HEAD
+git diff --no-renames --name-status 28e6ea60d7825843161a8447ddccc0a96d4c4b8b HEAD
 ```
 
 ### 그대로 둔 것
 
-`git diff`로 TailRemote `f35f252`와 같다는 것을 확인했습니다.
+`git diff`로 TailRemote `28e6ea6`와 같다는 것을 확인했습니다.
 
-- `windows/`, `linux/`, `web/`, `tailrtc/`, `shared/` 폴더
+- `windows/`, `linux/`, `tailrtc/`, `shared/` 폴더
 - `LICENSE`, `THIRD_PARTY_LICENSES.md`, `CHANGELOG.md`
 - `docs/assets/`, `macos/Packaging/`의 원본 파일, `macos/Package.swift`, `macos/install.sh`, `macos/release.sh`
 
@@ -143,7 +143,7 @@ Swift 모듈과 일부 내부 이름은 아직 `TailRemote`입니다.
   Apache License 2.0 전문도 들어 있습니다.
 - 저희가 고친 TailRemote의 소스 파일은 TailRemote에서도 머리에 저작권 줄이 없습니다. 남기거나 잃을 줄이 없었습니다.
 - 소스 파일에서 저작권이나 라이선스 고지를 지운 곳은 없습니다. 새로 쓴 `README.md`에도 라이선스, 만든 사람, 고지를 적었습니다.
-- TailRemote의 커밋 571개가 작성자와 해시를 바꾸지 않은 채 이 저장소에 있습니다.
+- TailRemote 2.5.1까지의 커밋 705개가 작성자와 해시를 바꾸지 않은 채 이 저장소에 있습니다.
 
 ## 소스 안내
 
