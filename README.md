@@ -177,6 +177,7 @@ Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 - [TailRemote](https://github.com/LewisOrton/tailremote) is by Lewis Orton. Its commit history is kept in this repository.
 - Bareum Cloud (바름클라우드) has modified it since 24 December 2026.
 - License: [GNU Affero General Public License v3.0](LICENSE), the same as TailRemote. There is no warranty.
+- [ORIGIN.md](ORIGIN.md) records every source, exact commit, changed file and unchanged folder.
 - Notices: [NOTICE.bareum.md](NOTICE.bareum.md) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 If you change this app and let others use it over a network, section 13 of the license requires you to offer them your source code.

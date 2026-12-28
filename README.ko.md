@@ -172,6 +172,7 @@ Tailscale 링크에는 코드가 없습니다.
 - [TailRemote](https://github.com/LewisOrton/tailremote)는 Lewis Orton이 만들었습니다. 그 커밋 이력을 이 저장소에 그대로 두었습니다.
 - 바름클라우드(Bareum Cloud)가 2026년 12월 24일부터 고치고 있습니다.
 - 라이선스는 TailRemote와 같은 [GNU Affero General Public License v3.0](LICENSE)이며 보증은 없습니다.
+- 가져온 곳과 정확한 커밋, 고친 파일, 그대로 둔 폴더는 [ORIGIN.ko.md](ORIGIN.ko.md)에 적었습니다.
 - 고지는 [NOTICE.bareum.md](NOTICE.bareum.md)와 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)에 있습니다.
 
 이 앱을 고쳐 다른 사람이 네트워크로 쓰게 하면, 라이선스 13조에 따라 그 사람에게 고친 소스를 제공해야 합니다.
