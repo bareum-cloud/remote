@@ -211,6 +211,11 @@ final class BareumAccess {
         return result.isGone
     }
 
+    func disconnect(_ id: String) {
+        gate.disconnect(id)
+        refresh()
+    }
+
     func title(_ session: BareumSession) -> String {
         guard session.lane == .tailnet, let node = host?.access?.peers.first(where: {
             $0.TailscaleIPs?.contains(session.ip) == true

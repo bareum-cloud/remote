@@ -68,8 +68,8 @@ final class BareumSettingsTests: XCTestCase {
             XCTAssertFalse(launch.gate.ready)
             XCTAssertTrue(launch.access.needsReview && launch.monitor.current.needsReview && launch.monitor.current.remoteBlocked)
             for korean in [true, false] {
-                let text = try XCTUnwrap(launch.monitor.current.blockedText(.banner, korean: korean))
-                XCTAssertTrue(text.contains(korean ? "설정: 파일을 읽지 못해" : "Settings: The file could not be read"))
+                let text = try XCTUnwrap(launch.monitor.current.blockedText(.devices, korean: korean))
+                XCTAssertTrue(text.contains(korean ? "설정 파일을 읽지 못함" : "Settings file unreadable"))
             }
             XCTAssertEqual(try Data(contentsOf: url), data, "주인이 고르기 전에는 파일을 바꾸지 않는다")
 
@@ -136,14 +136,22 @@ final class BareumSettingsTests: XCTestCase {
         let launch = Launch(url)
         try await launch.access.bootstrap()
         let model = HubViewModel(host: launch.host, onSyncTailnet: { $0() }, onOpenPeer: { _ in }, onPeersUpdated: { _ in }, readRecent: { [:] })
-        let view = BareumViews(frame: .zero)
-        view.render(model, state: model.makeState(), status: launch.monitor.current, korean: true)
-        XCTAssertFalse(view.isHidden)
-        XCTAssertEqual(view.arrangedSubviews.filter { !$0.isHidden }.compactMap { ($0 as? NSButton)?.title }, ["새 설정으로 시작"])
+        launch.monitor.setServer(.listening)
+        let controller = HubViewController(model: model, bareumStatusOverride: launch.monitor.current)
+        _ = controller.view
+        let chrome = controller.chrome
+        XCTAssertFalse(chrome.notice.view.isHidden || chrome.notice.button.isHidden)
+        XCTAssertTrue(chrome.access.view.isHidden)
+        var asked = false
+        chrome.actions.present = { _, reply in asked = true; reply(false) }
+        chrome.notice.button.onClick?()
+        XCTAssertTrue(asked && launch.access.needsReview)
+        XCTAssertEqual(try copies().count, 0)
         try await launch.access.startWithNewSettings()
         model.refreshLocal()
-        view.render(model, state: model.makeState(), status: launch.monitor.current, korean: true)
-        XCTAssertFalse(view.arrangedSubviews.contains { !$0.isHidden && ($0 as? NSButton)?.title == "새 설정으로 시작" })
+        chrome.render(model.makeState(), status: launch.monitor.current)
+        XCTAssertTrue(chrome.notice.button.isHidden)
+        XCTAssertFalse(chrome.access.view.isHidden)
     }
 
     // MARK: 4 · 9 — 저장되는 세대와 테일넷

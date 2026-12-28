@@ -373,7 +373,7 @@ final class TailscaleShareCard {
         let httpsRequired = state.networkError?.contains("login.tailscale.com/admin/dns") == true
         let showAI = state.networkError.map { !AITroubleshoot.isSimpleTailscalePrerequisite($0) } ?? false
 
-        deviceNameLabel.stringValue = status.withMode(state.deviceName, surface: .tailscaleCard, korean: lang.resolvedCode == "ko") // Bareum
+        deviceNameLabel.stringValue = state.deviceName
         if let error = state.networkError {
             let tunRequired = error == TSAccess.AccessError.tunRequired.errorDescription
             subtitleLabel.stringValue = httpsRequired
@@ -527,6 +527,7 @@ final class DirectShareCard: NSObject {
 
         rotateButton.isHidden = true // Bareum
         let buttonRow = HubTheme.makeStack([copyButton, rotateButton], orientation: .horizontal, alignment: .centerY, spacing: 8)
+        BareumChrome.sizeLANPicker(interfacePicker, buttons: buttonRow) // Bareum
         let leftControls = HubTheme.makeStack([noInterfaceLabel, interfacePicker, buttonRow], orientation: .vertical, alignment: .width, spacing: 12)
         leftControls.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         let bodyRow = HubTheme.makeStack([leftControls, HubTheme.makeSpacer(minWidth: 8, priority: .init(1)), qrBadge.view], orientation: .horizontal, alignment: .centerY, spacing: 14)
@@ -544,7 +545,7 @@ final class DirectShareCard: NSObject {
     }
 
     func update(state: HubState, lang: AppLanguage, status: BareumStatus) { // Bareum
-        titleLabel.stringValue = status.withMode(lang.t("direct.title"), surface: .lanCard, korean: lang.resolvedCode == "ko") // Bareum
+        titleLabel.stringValue = lang.t("direct.title")
         enableSwitch.isEnabled = !status.remoteBlocked // Bareum
         if status.remoteBlocked, let text = status.blockedText(.lanCard, korean: lang.resolvedCode == "ko", lanConfigured: state.directEnabled) { // Bareum
             subtitleLabel.stringValue = text // Bareum

@@ -128,7 +128,7 @@ enum UITestHarness {
               mainMenu.delegate == nil,
               let appMenu = mainMenu.items.first?.submenu,
               appMenu.delegate == nil,
-              let quitItem = appMenu.items.first else {
+              let quitItem = appMenu.items.last else { // Bareum
             fail("smoke-main-menu")
         }
         check(

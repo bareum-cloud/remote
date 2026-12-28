@@ -18,8 +18,7 @@ final class HubViewController: NSViewController {
     let titlebarTabsContainer = ThemedView(style: .fill(.labelColor, alpha: 0.06))
     var tailscaleTabBtn: ShareTabButton!
     var directTabBtn: ShareTabButton!
-    private let accessViews = BareumViews(frame: .zero) // Bareum
-    private let originalBanner = BareumOriginalBanner() // Bareum
+    lazy var chrome = BareumChrome(self, override: bareumStatusOverride) // Bareum
     let statusPill = ThemedView(pill: true)
     private let statusDot = HubTheme.makeDot(size: 7, color: .systemGreen)
     let statusLabel = HubTheme.makeLabel("", size: 12, weight: .semibold)
@@ -103,11 +102,12 @@ final class HubViewController: NSViewController {
         titlebarContainer.addSubview(titlebarBar)
         rootView.addSubview(titlebarContainer)
 
-        tailscaleTabBtn = ShareTabButton(title: "Tailscale") { [weak self] in self?.model.shareTab = .tailscale }
-        directTabBtn = ShareTabButton(title: "LAN / VPN") { [weak self] in self?.model.shareTab = .direct }
+        tailscaleTabBtn = ShareTabButton(title: "Tailscale") { [weak self] in self?.chrome.select(.tailscale) } // Bareum
+        directTabBtn = ShareTabButton(title: "LAN / VPN") { [weak self] in self?.chrome.select(.direct) } // Bareum
         titlebarTabsContainer.layer?.cornerRadius = 8
         titlebarTabsContainer.layer?.cornerCurve = .continuous
         let tabsStack = HubTheme.makeStack([tailscaleTabBtn.control, directTabBtn.control], orientation: .horizontal, alignment: .centerY, spacing: 2)
+        tabsStack.addArrangedSubview(chrome.devicesTab) // Bareum
         titlebarTabsContainer.addSubview(tabsStack)
         tabsStack.pinEdges(to: titlebarTabsContainer, inset: 2)
 
@@ -118,6 +118,7 @@ final class HubViewController: NSViewController {
 
         titlebarBar.addSubview(titlebarTabsContainer)
         titlebarBar.addSubview(statusPill)
+        statusPill.isHidden = true // Bareum
 
         NSLayoutConstraint.activate([
             titlebarContainer.topAnchor.constraint(equalTo: rootView.topAnchor),
@@ -131,11 +132,7 @@ final class HubViewController: NSViewController {
             titlebarBar.heightAnchor.constraint(equalToConstant: 36),
 
             titlebarTabsContainer.centerXAnchor.constraint(equalTo: titlebarBar.centerXAnchor),
-            titlebarTabsContainer.centerYAnchor.constraint(equalTo: titlebarBar.centerYAnchor),
-
-            statusPill.leadingAnchor.constraint(greaterThanOrEqualTo: titlebarTabsContainer.trailingAnchor, constant: 8),
-            statusPill.trailingAnchor.constraint(equalTo: titlebarBar.trailingAnchor, constant: -13),
-            statusPill.centerYAnchor.constraint(equalTo: titlebarBar.centerYAnchor)
+            titlebarTabsContainer.centerYAnchor.constraint(equalTo: titlebarBar.centerYAnchor) // Bareum
         ])
 
         // 2. ScrollView & Body
@@ -156,13 +153,15 @@ final class HubViewController: NSViewController {
         // Share section
         permissionsBanner = PermissionsBanner { [weak self] kind in self?.model.requestPermission(kind) }
         let shareCardContent = HubTheme.makeStack([tailscaleCard.view, directCard.view], orientation: .vertical, alignment: .width, spacing: 0)
+        shareCardContent.addArrangedSubview(chrome.lanWarning) // Bareum
         shareCard.addSubview(shareCardContent)
         shareCardContent.pinEdges(to: shareCard, inset: 16)
 
         let shareSection = HubTheme.makeStack([shareTitleLabel, permissionsBanner.view, shareCard], orientation: .vertical, alignment: .width, spacing: 9)
-        bodyStack.addArrangedSubview(originalBanner) // Bareum
+        shareSection.addArrangedSubview(chrome.notice.view) // Bareum
+        bodyStack.addArrangedSubview(chrome.original.view) // Bareum
         bodyStack.addArrangedSubview(shareSection)
-        bodyStack.addArrangedSubview(accessViews) // Bareum
+        bodyStack.addArrangedSubview(chrome.access.view) // Bareum
 
         // Devices section
         devicesSpinner.style = .spinning
@@ -191,6 +190,9 @@ final class HubViewController: NSViewController {
         peersStack.pinEdges(to: peersCard)
 
         let devicesSection = HubTheme.makeStack([devicesHeader, emptyCard, peersCard], orientation: .vertical, alignment: .width, spacing: 9)
+        devicesHeader.addArrangedSubview(chrome.destination) // Bareum
+        devicesSection.insertArrangedSubview(chrome.explanation, at: 1) // Bareum
+        chrome.attach(share: shareSection, devices: devicesSection, scroll: scrollView) // Bareum
         bodyStack.addArrangedSubview(devicesSection)
 
         // 3. Footer Divider & Footer Bar
@@ -236,7 +238,7 @@ final class HubViewController: NSViewController {
 
             footerBar.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
             footerBar.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
-            footerBar.bottomAnchor.constraint(equalTo: rootView.bottomAnchor)
+            footerBar.bottomAnchor.constraint(equalTo: chrome.bar.attach(to: rootView)) // Bareum
         ])
     }
 
@@ -247,7 +249,7 @@ final class HubViewController: NSViewController {
         directCard.onToggleEnabled = { [weak self] in self?.model.setDirectEnabled($0) }
         directCard.onSelectAddress = { [weak self] in self?.model.selectedDirectAddress = $0 }
         directCard.onCopyLink = { [weak self] in self?.model.copyDirectURL() }
-        directCard.onRotateToken = { [weak self] in self?.model.rotateDirectToken() }
+        directCard.onRotateToken = { [weak self] in self?.chrome.actions.perform(.rotate) } // Bareum
         directCard.onCopyErrorForAI = { [weak self] in self?.model.copyTroubleshootingForAI(.direct) }
         directCard.onSetPort = { [weak self] port, done in
             guard let self else { done(nil); return }
@@ -281,16 +283,13 @@ final class HubViewController: NSViewController {
         let lang = AppLanguage.shared
         let status = bareumStatusOverride ?? BareumStatusMonitor.shared.current // Bareum
         let korean = lang.resolvedCode == "ko" // Bareum
-        accessViews.render(model, state: state, status: status, korean: korean) // Bareum
-        originalBanner.render(status, korean: korean) // Bareum
         let permissionsReady = state.screenRecording && state.accessibility
 
         // Titlebar tabs & right controls
-        let tsActive = !status.remoteBlocked && state.remoteURL != nil && state.networkError == nil // Bareum
+        let tsActive = status.tailnetEnabled && !status.remoteBlocked && state.remoteURL != nil && state.networkError == nil // Bareum
         let dnActive = !status.remoteBlocked && state.directEnabled && state.directError == nil // Bareum
-        tailscaleTabBtn.update(selected: state.shareTab == .tailscale, active: tsActive)
-        directTabBtn.update(selected: state.shareTab == .direct, active: dnActive)
-        titlebarTabsContainer.isHidden = !permissionsReady
+        tailscaleTabBtn.update(selected: !chrome.devicesSelected && state.shareTab == .tailscale, active: tsActive) // Bareum
+        directTabBtn.update(selected: !chrome.devicesSelected && state.shareTab == .direct, active: dnActive) // Bareum
 
         let online = tsActive || dnActive
         let ready = online && permissionsReady && status.requireCode // Bareum
@@ -301,7 +300,7 @@ final class HubViewController: NSViewController {
                 : (state.connections > 0
                     ? lang.t("status.connected", ["count": "\(state.connections)"])
                     : lang.t("status.ready")))) // Bareum
-        statusLabel.stringValue = status.badge(availability, korean: korean) // Bareum
+        statusLabel.stringValue = availability // Bareum
         let statusColor: NSColor = ready ? .systemGreen : .systemOrange
         statusLabel.textColor = ready ? .labelColor : .systemOrange
         statusDot.style = .fill(statusColor)
@@ -327,17 +326,17 @@ final class HubViewController: NSViewController {
         }
 
         // Devices section
-        devicesTitleLabel.stringValue = status.withMode(lang.t("devices.title"), surface: .devices, korean: korean) // Bareum
+        devicesTitleLabel.stringValue = chrome.devicesTitle // Bareum
         let showSpinner = !status.remoteBlocked && state.discovering && state.peers.isEmpty // Bareum
         devicesSpinner.isHidden = !showSpinner
         if showSpinner { devicesSpinner.startAnimation(nil) } else { devicesSpinner.stopAnimation(nil) }
 
-        if status.remoteBlocked, let text = status.blockedText(.devices, korean: korean) { // Bareum
+        if let text = status.blockedText(.devices, korean: korean) { // Bareum
             emptyCard.isHidden = false // Bareum
             peersCard.isHidden = true // Bareum
             clearPeerRowsIfNeeded() // Bareum
             emptyIconView.image = HubTheme.symbolImage("network.slash", size: 22, weight: .regular) // Bareum
-            emptyTitleLabel.stringValue = lang.t("devices.title") // Bareum
+            emptyTitleLabel.stringValue = chrome.devicesTitle // Bareum
             emptySubtitleLabel.stringValue = text // Bareum
             emptyAICopyButton.isHidden = true // Bareum
         } else if let error = state.discoveryError, state.peers.isEmpty { // Bareum
@@ -361,7 +360,7 @@ final class HubViewController: NSViewController {
             clearPeerRowsIfNeeded()
             emptyIconView.image = HubTheme.symbolImage("laptopcomputer.and.iphone", size: 22, weight: .regular)
             emptyTitleLabel.stringValue = state.discovering ? lang.t("devices.looking") : lang.t("devices.emptyTitle")
-            emptySubtitleLabel.stringValue = lang.t("devices.emptySub")
+            emptySubtitleLabel.stringValue = chrome.emptyText // Bareum
             emptyAICopyButton.isHidden = true
         } else {
             emptyCard.isHidden = true
@@ -386,6 +385,7 @@ final class HubViewController: NSViewController {
         launchAtLoginCheckbox.state = state.launchAtLogin ? .on : .off
         launchAtLoginCheckbox.toolTip = status.loginDisabledText(korean: korean) // Bareum
 
+        chrome.render(state, status: status) // Bareum
         notifyDesiredHeight()
     }
 
@@ -454,12 +454,8 @@ final class HubViewController: NSViewController {
         let disabledReason = status.updatesDisabledText(korean: lang.resolvedCode == "ko", configured: updater.updatesConfigured) // Bareum
         switch state.updaterState {
         case _ where disabledReason != nil: // Bareum
-            let disabled = NSButton(title: disabledReason ?? "", target: nil, action: nil) // Bareum
-            disabled.translatesAutoresizingMaskIntoConstraints = false // Bareum
-            disabled.bezelStyle = .inline // Bareum
-            disabled.isEnabled = false // Bareum
-            disabled.toolTip = disabledReason // Bareum
-            next = disabled // Bareum
+            next = HubTheme.makeLabel("v\(state.appVersion)", size: 12, weight: .medium, monospaced: true, color: .secondaryLabelColor) // Bareum
+            next.toolTip = disabledReason // Bareum
         case .available(let release):
             let text = lang.t("menu.updateAvailable", ["version": release.version])
             next = makeFooterIconButton(symbol: "arrow.up.circle.fill", size: 16, tint: .controlAccentColor, tooltip: text, a11y: text) {
@@ -580,7 +576,7 @@ final class HubViewController: NSViewController {
         documentView.layoutSubtreeIfNeeded()
         let scrollContentHeight = documentView.fittingSize.height
         let footerHeight = max(44, footerBar.fittingSize.height + 1)
-        return scrollContentHeight + HubTheme.titlebarHeight + footerHeight
+        return scrollContentHeight + HubTheme.titlebarHeight + footerHeight + BareumStatusBar.height // Bareum
     }
 
     private func notifyDesiredHeight() {
@@ -597,6 +593,7 @@ final class HubViewController: NSViewController {
     }
 
     @objc private func toggleLaunchAtLogin(_ sender: NSButton) {
+        if chrome.openApprovalIfNeeded() { return } // Bareum
         let desired = sender.state == .on
         render(model.makeState(), force: true)
         model.setLaunchAtLogin(desired)

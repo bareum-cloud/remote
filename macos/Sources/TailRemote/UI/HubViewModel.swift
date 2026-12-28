@@ -52,14 +52,14 @@ struct HubState: Equatable {
         Self.activeDirectIP(
             enabled: directEnabled, token: directToken,
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { DirectNetwork.shareURL(ip: $0, port: directPort, token: directToken) }
+        ).map { BareumActions.lanURL(ip: $0, port: directPort) } // Bareum
     }
 
     var directQRURL: String? {
         Self.activeDirectIP(
             enabled: directEnabled, token: directToken,
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { DirectNetwork.qrURL(ip: $0, port: directPort, token: directToken) }
+        ).map { BareumActions.lanURL(ip: $0, port: directPort) } // Bareum
     }
 }
 
@@ -205,14 +205,14 @@ final class HubViewModel {
         HubState.activeDirectIP(
             enabled: directEnabled, token: directToken,
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { DirectNetwork.shareURL(ip: $0, port: directPort, token: directToken) }
+        ).map { BareumActions.lanURL(ip: $0, port: directPort) } // Bareum
     }
 
     var directQRURL: String? {
         HubState.activeDirectIP(
             enabled: directEnabled, token: directToken,
             interfaces: directInterfaces, selectedAddress: selectedDirectAddress
-        ).map { DirectNetwork.qrURL(ip: $0, port: directPort, token: directToken) }
+        ).map { BareumActions.lanURL(ip: $0, port: directPort) } // Bareum
     }
 
     init(

@@ -28,6 +28,8 @@ enum TailRemoteApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let host = HostController()
+    private lazy var bareumMenus = BareumMenus(host: host, show: { [weak self] in self?.showMainWindow(refreshPeers: false) }, // Bareum
+                                              update: { [weak self] in self?.checkForUpdates() }, connect: { [weak self] in self?.connectAgain() }) // Bareum
     private let updater: AppUpdater
     var statusItem: NSStatusItem!
 
@@ -88,9 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let loginLaunch = headlessLaunch || NSAppleEventManager.shared().currentAppleEvent?
             .paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == AEKeyword(keyAELaunchedAsLogInItem)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) // Bareum
-        statusItem.button?.image = BareumStatusMonitor.shared.current.remoteBlocked // Bareum
-            ? NSImage(systemSymbolName: "circle.fill", accessibilityDescription: BareumIdentity.productName) // Bareum
-            : Self.makeStatusBarIcon() // Bareum
+        statusItem.button?.image = Self.makeStatusBarIcon() // Bareum
         statusItem.button?.imagePosition = .imageLeading // Bareum
         let monitor = BareumStatusMonitor.shared // Bareum
         renderBareumMenuStatus(monitor.current) // Bareum
@@ -131,7 +131,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !uiTestMode { // Bareum
             let access = BareumAccess(host: host, gate: server.bareum) // Bareum
             access.removeRoute = { BareumServeRoute.remove(until: $0) } // Bareum
-            access.refresh = { [weak self] in self?.mainWindow?.model.refreshLocal() } // Bareum
+            access.refresh = { [weak self] in // Bareum
+                self?.mainWindow?.model.refreshLocal() // Bareum
+                self?.renderBareumMenuStatus(monitor.current) // Bareum
+            } // Bareum
             access.reconnect = { [weak self] in Task { self?.startTailnetObservers(); await self?.syncTailnetStatus(); await self?.connectTailnet() } } // Bareum
         } // Bareum
         host.onDirectConfigChanged = { [server] config, done in
@@ -308,9 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let peerItemTag = 100
 
     private func makePeerItems() -> [NSMenuItem] {
-        if BareumStatusMonitor.shared.current.remoteBlocked, let text = BareumStatusMonitor.shared.current.blockedText(.menuList, korean: AppLanguage.shared.resolvedCode == "ko") { // Bareum
-            return text.components(separatedBy: "\n").map { NSMenuItem(title: $0, action: nil, keyEquivalent: "") } // Bareum
-        } // Bareum
+        guard BareumStatusMonitor.shared.current.phase == .running else { return [] } // Bareum
         if peers.isEmpty {
             let item = NSMenuItem(title: discoveryMessage, action: nil, keyEquivalent: "")
             item.tag = Self.peerItemTag
@@ -356,31 +357,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     private func renderBareumMenuStatus(_ status: BareumStatus) { // Bareum
-        let korean = AppLanguage.shared.resolvedCode == "ko" // Bareum
-        statusItem.button?.title = status.blockedText(.menuTitle, korean: korean) ?? "" // Bareum
-        let tooltip = status.blockedText(.menuTooltip, korean: korean) ?? BareumIdentity.productName // Bareum
-        let changed = statusItem.button?.toolTip != tooltip // Bareum
-        statusItem.button?.toolTip = tooltip // Bareum
-        if changed, let openMenu { menuNeedsUpdate(openMenu) } // Bareum
+        if bareumMenus.render(statusItem, status: status), let openMenu { menuNeedsUpdate(openMenu) } // Bareum
     } // Bareum
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        if !BareumStatusMonitor.shared.current.remoteBlocked { // Bareum
-            let title = host.access == nil ? AppLanguage.t("menu.local") : AppLanguage.t("menu.connected", ["count": "\(host.media.sessionCount)"]) // Bareum
-            menu.addItem(withTitle: BareumStatusMonitor.shared.current.withMode(title, surface: .menuList, korean: AppLanguage.shared.resolvedCode == "ko"), action: nil, keyEquivalent: "") // Bareum
-            let korean = AppLanguage.shared.resolvedCode == "ko" // Bareum
-            if let presence = BareumStatusMonitor.shared.current.original.message(korean: korean) { // Bareum
-                menu.addItem(withTitle: presence, action: nil, keyEquivalent: "") // Bareum
-            } // Bareum
-            menu.addItem(.separator()) // Bareum
-        } // Bareum
+        bareumMenus.header(menu, status: BareumStatusMonitor.shared.current) // Bareum
         for item in makePeerItems() {
             menu.addItem(item)
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: AppLanguage.t("menu.open"), action: #selector(openMainWindow), keyEquivalent: ",").target = self
-        if !BareumStatusMonitor.shared.current.remoteBlocked && host.networkError != nil { // Bareum
+        if BareumStatusMonitor.shared.current.phase == .running && BareumStatusMonitor.shared.current.tailnetEnabled && host.networkError != nil && TSAccess.isInstalled() { // Bareum
             menu.addItem(withTitle: AppLanguage.t("menu.connectTailscale"), action: #selector(connectAgain), keyEquivalent: "").target = self
         }
         let updateTitle: String?
@@ -706,6 +694,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             mainWindow = MainWindowController(model: model)
         }
         mainWindow?.show(refreshPeers: refreshPeers)
+        bareumMenus.install(mainWindow?.window?.contentViewController as? HubViewController) // Bareum
     }
 
     @objc private func connectAgain() { Task { await connectTailnet() } }

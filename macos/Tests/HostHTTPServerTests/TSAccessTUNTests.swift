@@ -177,7 +177,7 @@ final class TSAccessTUNTests: XCTestCase {
             onPeersUpdated: { _ in },
             readRecent: { [:] }
         )
-        let vc = HubViewController(model: model, bareumStatusOverride: BareumStatus(remoteBlocked: false)) // Bareum
+        let vc = HubViewController(model: model, bareumStatusOverride: BareumStatus(server: .listening, remoteBlocked: false)) // Bareum
         _ = vc.view
 
         let tunError = TSAccess.AccessError.tunRequired.errorDescription

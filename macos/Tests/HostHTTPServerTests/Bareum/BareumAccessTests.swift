@@ -88,12 +88,13 @@ final class BareumAccessTests: XCTestCase {
     func testOpenAndRequiredPresentation() throws {
         for required in [true,false] {
             let status = BareumStatus(server: .listening, remoteBlocked: false, requireCode: required)
-            for surface in BareumStatus.Surface.allCases {
-                for korean in [true,false] {
-                    let text = try XCTUnwrap(status.blockedText(surface, korean: korean))
-                    let protected = required || surface == .lanCard
-                    XCTAssertTrue(text.contains(protected ? (korean ? "코드 필요" : "Code required")
-                                                : (korean ? "경고" : "warning")))
+            for ko in [true,false] {
+                let line = BareumStatusLine(status, korean: ko)
+                XCTAssertEqual(line.tone, required ? .green : .orange)
+                XCTAssertEqual(line.fix, required ? nil : .require)
+                XCTAssertEqual(status.blockedText(.menuTitle, korean: ko), required ? nil : (ko ? "코드 없음" : "No code"))
+                for surface in [BareumStatus.Surface.banner, .windowBadge, .devices, .lanCard, .tailscaleCard] {
+                    XCTAssertNil(status.blockedText(surface, korean: ko))
                 }
             }
         }

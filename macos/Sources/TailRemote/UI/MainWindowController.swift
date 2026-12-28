@@ -162,6 +162,7 @@ final class MainWindowController: NSObject {
         BareumStatusMonitor.shared.setWindowVisible(window?.occlusionState.contains(.visible) == true) // Bareum
     } // Bareum
     @objc private func windowWillClose(_ notification: Notification) {
+        (window?.contentViewController as? HubViewController)?.chrome.access.conceal() // Bareum
         BareumStatusMonitor.shared.setWindowVisible(false) // Bareum
         pollTimer?.invalidate()
         pollTimer = nil

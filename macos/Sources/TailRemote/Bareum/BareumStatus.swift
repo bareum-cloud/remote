@@ -5,8 +5,6 @@ struct BareumStatus: Codable, Equatable {
         case banner, windowBadge, lanCard, tailscaleCard, devices
         case menuTitle, menuList, menuTooltip
         case alert
-
-        var isCompact: Bool { self == .windowBadge || self == .menuTitle }
     }
 
     enum Server: String, Codable {
@@ -23,6 +21,19 @@ struct BareumStatus: Codable, Equatable {
     var needsReview = false
     var tailnetEnabled = true
 
+    // 표시용 이력은 로컬 상태 응답의 형식에 넣지 않는다.
+    var hasListened = false
+    enum CodingKeys: String, CodingKey {
+        case server, startupError, remoteBlocked, original, checkedAt, loginAllowed, requireCode, needsReview, tailnetEnabled
+    }
+
+    enum Phase { case starting, blocked, running }
+    var phase: Phase {
+        if needsReview || startupError != nil || server == .failed || server == .unreachable { return .blocked }
+        if server == .starting || (server == .stopped && !hasListened) { return .starting }
+        return server == .listening && !remoteBlocked ? .running : .blocked
+    }
+
     @MainActor
     static func read() async -> Self {
         var original = await Task.detached(priority: .utility) {
@@ -38,52 +49,25 @@ struct BareumStatus: Codable, Equatable {
     }
 
     func blockedText(_ surface: Surface, korean: Bool, lanConfigured: Bool = false) -> String? {
-        let access = korean ? "접속: " : "Access: "
-        let checked = checkedAt.map { (korean ? "확인 시각: " : "Checked: ") + Self.kst($0) }
-        if !remoteBlocked && startupError == nil {
-            let protected = surface == .lanCard || requireCode
-            let mode = protected ? (korean ? "코드 필요" : "Code required")
-                : (korean ? "코드 없이 열림(경고)" : "Open without code (warning)")
-            if surface.isCompact || [.lanCard, .tailscaleCard, .devices, .menuList].contains(surface) { return mode }
-            return [access + mode, original.message(korean: korean), checked, serverLine(korean: korean)]
-                .compactMap { $0 }.joined(separator: "\n")
+        switch surface {
+        case .banner, .windowBadge, .menuList, .menuTooltip: return nil
+        case .menuTitle:
+            if phase == .blocked { return korean ? "차단" : "Blocked" }
+            if tailnetEnabled && !requireCode { return korean ? "코드 없음" : "No code" }
+            return nil
+        case .alert, .lanCard, .tailscaleCard, .devices: break
         }
-        let blocked = korean ? "원격 차단" : "Remote blocked"
-        let error = startupError.map { (korean ? "서버 오류: " : "Server error: ") + $0 }
-        if surface.isCompact {
-            let shortBlock = korean ? "차단" : "Blocked"
-            let shortError = korean ? "오류" : "Err"
-            let words = [error == nil ? nil : shortError, remoteBlocked ? shortBlock : nil].compactMap { $0 }
-            return words.isEmpty ? nil : words.joined(separator: " · ")
-        }
-        guard remoteBlocked else { return error }
+        if phase == .starting { return korean ? "시작하는 중…" : "Starting…" }
+        let presence = surface == .alert ? original.message(korean: korean) : nil
+        guard phase == .blocked else { return presence }
+        let reason = blockReason(korean: korean)
         let lan = surface == .lanCard && lanConfigured ? (korean ? "LAN 설정: 켜짐" : "LAN setting: on") : nil
-        let review = needsReview ? (korean
-            ? "설정: 파일을 읽지 못해 원격 접속을 닫아 두었습니다. 앱 창에서 새 설정으로 시작할 수 있습니다."
-            : "Settings: The file could not be read. Remote access stays closed. Start with new settings in the app window.") : nil
-        let server = error == nil && [.banner, .menuList, .menuTooltip].contains(surface) ? serverLine(korean: korean) : nil
-        return [error, access + blocked, lan, original.message(korean: korean), review, checked, server]
-            .compactMap { $0 }.joined(separator: "\n")
+        return [reason, lan, presence].compactMap { $0 }.joined(separator: "\n")
     }
 
-    private func serverLine(korean: Bool) -> String {
-        let value: (ko: String, en: String)
-        switch server {
-        case .stopped: value = ("정지", "Stopped")
-        case .starting: value = ("시작 중", "Starting")
-        case .listening: value = ("연결 대기 중", "Listening")
-        case .failed: value = ("오류로 정지", "Stopped with an error")
-        case .unreachable: value = ("상태를 읽지 못함", "Status unavailable")
-        }
-        return (korean ? "서버: " : "Server: ") + (korean ? value.ko : value.en)
-    }
-
-    private static func kst(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "Asia/Seoul")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm 'KST'"
-        return formatter.string(from: date)
+    func blockReason(korean: Bool) -> String {
+        needsReview ? (korean ? "설정 파일을 읽지 못함" : "Settings file unreadable")
+            : (korean ? "서버를 시작하지 못했습니다. 앱을 다시 켜세요" : "The server could not start. Restart the app")
     }
 
     func loginDisabledText(korean: Bool) -> String? {
@@ -176,6 +160,7 @@ final class BareumStatusMonitor {
     func setServer(_ server: BareumStatus.Server, error: String? = nil) {
         var status = current
         status.server = server
+        if server == .listening { status.hasListened = true }
         if server != .listening { status.remoteBlocked = true }
         status.startupError = error
         publish(status)
@@ -238,31 +223,10 @@ extension BareumStatus {
 }
 
 extension BareumStatus {
-    func withMode(_ text: String, surface: Surface, korean: Bool) -> String {
-        guard !remoteBlocked, let mode = blockedText(surface, korean: korean) else { return text }
-        return text + " · " + mode
-    }
-
-    func badge(_ availability: String, korean: Bool) -> String {
-        let mode = blockedText(.windowBadge, korean: korean)
-        if remoteBlocked || startupError != nil || !requireCode { return mode ?? availability }
-        return availability
-    }
-
-    func accessWarning(tailnet: Bool, lanError: Bool, korean: Bool) -> String {
-        if tailnet {
-            return requireCode ? "" : (korean ? "테일넷의 모든 기기가 코드 없이 조작할 수 있습니다."
-                                               : "All tailnet devices can control this Mac without a code.")
-        }
-        let failure = lanError ? (korean ? "LAN이 열리지 않았습니다. " : "LAN listener unavailable. ") : ""
-        return failure + (korean ? "암호화되지 않습니다. 공용 Wi-Fi에서는 쓰지 마세요."
-                                  : "Unencrypted. Do not use on public Wi-Fi.")
-    }
-
     func tailnetNotice(error: String?, korean: Bool) -> String? {
         if remoteBlocked { return blockedText(.tailscaleCard, korean: korean) }
         if !tailnetEnabled {
-            let off = korean ? "테일넷 접속을 껐습니다." : "Tailnet access is off."
+            let off = korean ? "Tailscale 접속을 껐습니다." : "Tailscale access is off."
             return [off, error].compactMap { $0 }.joined(separator: "\n")
         }
         guard error != nil, error != TSAccess.AccessError.tunRequired.errorDescription, !TSAccess.isInstalled() else { return nil }
