@@ -15,7 +15,7 @@ struct BareumInput {
 
     static func payload(root: Bool = getuid() == 0, console: @MainActor () -> Bool = { consoleSession() },
                         supported: @MainActor () -> Bool = { InputSourceSwitcher.canSwitch }) -> [String: Any] {
-        ["product": "remote-host", "version": "1.2.3", "features": !root && console() && supported() ? [feature] : []] // Bareum
+        ["product": "remote-host", "version": "1.3.0", "features": !root && console() && supported() ? [feature] : []] // Bareum
     }
 
     mutating func handle(_ code: String, down: Bool, repeatKey: Bool, root: Bool = getuid() == 0,

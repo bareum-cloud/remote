@@ -55,6 +55,43 @@ final class BareumIdentityTests: XCTestCase {
     }
 
     @MainActor
+    func testNoUpdateRequestsDuringHostActivity() async throws {
+        let updater = AppUpdater.shared
+        let previous = updater.makeSessionConfiguration
+        let requests = Locked(0)
+        StubUpdaterURLProtocol.installHandler { _, stub in
+            requests.withLock { $0 += 1 }
+            stub.respond(status: 404)
+        }
+        defer {
+            updater.makeSessionConfiguration = previous
+            StubUpdaterURLProtocol.installHandler(nil)
+        }
+        updater.makeSessionConfiguration = {
+            XCTFail("업데이트 주소가 없는 앱은 통신 세션을 만들 수 없습니다.")
+            let config = URLSessionConfiguration.ephemeral
+            config.protocolClasses = [StubUpdaterURLProtocol.self]
+            return config
+        }
+        let host = HostController()
+        updater.startAutomaticChecks()
+        for (method, path) in [("GET", "/api/status"), ("POST", "/api/offer"), ("POST", "/api/update/install")] {
+            let response = await host.handle(HostRequest(method: method, path: path, body: Data(),
+                local: false, direct: false, directToken: nil, clientIP: "192.0.2.1", hostHeader: "mac.example"))
+            if path == "/api/status" {
+                XCTAssertEqual(response.status, 200)
+                let json = try XCTUnwrap(JSONSerialization.jsonObject(with: response.body) as? [String: Any])
+                XCTAssertEqual((json["bareum"] as? [String: Any])?["version"] as? String, "1.3.0")
+            } else { XCTAssertGreaterThanOrEqual(response.status, 400) }
+        }
+        let model = HubViewModel(host: host, onSyncTailnet: { $0() }, onOpenPeer: { _ in },
+                                 onPeersUpdated: { _ in }, readRecent: { [:] })
+        model.updater.checkIfStale()
+        updater.retryInstall()
+        XCTAssertEqual(requests.value, 0)
+    }
+
+    @MainActor
     func testEmptyUpdateURLDoesNotCreateNetworkSession() {
         let updater = AppUpdater(manifestURL: nil, makeSessionConfiguration: {
             XCTFail("An empty update URL must not start a request")

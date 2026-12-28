@@ -13,7 +13,7 @@ from bareum_source_offer import add_web_source_offer, read_source_url
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "Bareum Remote"
-VERSION = "1.2.3"
+VERSION = "1.3.0"
 BUNDLE_ID = "cloud.bareum.remote-host"
 EXECUTABLE = "BareumRemoteHost"
 DAEMON = BUNDLE_ID + ".daemon"
@@ -83,7 +83,7 @@ def main(app):
         "CFBundleIdentifier": BUNDLE_ID, "CFBundleExecutable": EXECUTABLE,
         "CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION,
         "BareumUninstallCommands": True,
-        "BareumUpstreamVersion": "2.4.0", "BareumUpstreamCommit": "f35f252",
+        "BareumUpstreamVersion": "2.5.1", "BareumUpstreamCommit": "28e6ea6",
         "NSLocalNetworkUsageDescription": f"{NAME} connects your browser to this Mac.",
         "UPDATE_BASE_URL": "", "BAREUM_HELP_URL": help_url, "BAREUM_SOURCE_URL": source_url,
     })

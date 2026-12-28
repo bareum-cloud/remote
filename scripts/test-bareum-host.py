@@ -20,7 +20,8 @@ from bareum_source_offer import read_source_url
 PACKAGE = import_module("bareum-package")
 INSTALLATION = import_module("bareum-installation")
 ROOT = Path(__file__).resolve().parents[1]
-UPSTREAM = "f35f252"
+UPSTREAM = "28e6ea6"
+CLI_UPSTREAM = "f35f252"
 SOURCE = "macos/Sources/"
 DOCS = ROOT / "docs/bareum"
 
@@ -31,9 +32,9 @@ def git(*args):
 
 def original_changes():
     rows = []
-    for row in git("diff", "--numstat", "--diff-filter=M", UPSTREAM, "--", "macos").splitlines():
+    for row in git("diff", "--numstat", "--diff-filter=M", UPSTREAM, "--", "macos", "web").splitlines():
         added, removed, path = row.split("\t")
-        if path.startswith((SOURCE, "macos/Tests/")):
+        if path.startswith((SOURCE, "macos/Tests/", "web/")):
             rows.append(f"{path}\t{added}\t{removed}")
     return "\n".join(rows) + "\n"
 
@@ -43,7 +44,7 @@ def check_marks():
                          (DOCS / "원본-고친-줄.tsv").read_text().splitlines()[1:]) + "\n"
     assert original_changes() == expected, "TailRemote 변경 줄 수 표가 실제 변경과 다릅니다."
     diff = git("diff", "--no-ext-diff", "--unified=0", "--diff-filter=M", UPSTREAM,
-               "--", "macos/Sources", "macos/Tests")
+               "--", "macos/Sources", "macos/Tests", "web")
     path = ""
     for line in diff.splitlines():
         if line.startswith("+++ b/"):
@@ -93,7 +94,7 @@ def check_sources():
 
 
 def check_cli_contract():
-    upstream = git("show", f"{UPSTREAM}:macos/Sources/TailRemote/CLI.swift")
+    upstream = git("show", f"{CLI_UPSTREAM}:macos/Sources/TailRemote/CLI.swift")
     root = ROOT / "macos/Sources/TailRemote"
     commands = (root / "Bareum/BareumCLICommand.swift").read_text().split("    enum Display:")[0]
     accepted = set(re.findall(r'"([^"]+)"', upstream.split("static func shouldHandle", 1)[1].split("default:", 1)[0]))
@@ -262,7 +263,8 @@ def check_bundle(app, *, run_cli=True):
     assert [info[k] for k in ("CFBundleIdentifier", "CFBundleExecutable",
                               "CFBundleDisplayName", "CFBundleShortVersionString",
                               "UPDATE_BASE_URL", "BAREUM_SOURCE_URL")] == [
-        "cloud.bareum.remote-host", "BareumRemoteHost", "Bareum Remote", "1.2.3", "", read_source_url()]
+        "cloud.bareum.remote-host", "BareumRemoteHost", "Bareum Remote", "1.3.0", "", read_source_url()]
+    assert (info["BareumUpstreamVersion"], info["BareumUpstreamCommit"]) == ("2.5.1", UPSTREAM)
     daemons = list((contents / "Library/LaunchDaemons").glob("*.plist"))
     assert [path.name for path in daemons] == ["cloud.bareum.remote-host.daemon.plist"]
     with daemons[0].open("rb") as stream:

@@ -32,7 +32,7 @@ final class AppUpdater {
     private var manifestCheckInFlight = false
     private var pendingManualAlert = false
     private var checkWaiters: [@MainActor (String?) -> Void] = []
-    let makeSessionConfiguration: () -> URLSessionConfiguration
+    var makeSessionConfiguration: () -> URLSessionConfiguration // Bareum
     private let executableURLProvider: @Sendable () -> URL?
     private let cachedInitialVersion: String?
 
