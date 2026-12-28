@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "Bareum Remote"
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 BUNDLE_ID = "cloud.bareum.remote-host"
 EXECUTABLE = "BareumRemoteHost"
 DAEMON = BUNDLE_ID + ".daemon"

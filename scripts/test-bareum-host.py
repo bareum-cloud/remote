@@ -259,7 +259,7 @@ def check_bundle(app):
     assert [info[k] for k in ("CFBundleIdentifier", "CFBundleExecutable",
                               "CFBundleDisplayName", "CFBundleShortVersionString",
                               "UPDATE_BASE_URL")] == ["cloud.bareum.remote-host", "BareumRemoteHost",
-                                                      "Bareum Remote", "1.2.1", ""]
+                                                      "Bareum Remote", "1.2.2", ""]
     daemons = list((contents / "Library/LaunchDaemons").glob("*.plist"))
     assert [path.name for path in daemons] == ["cloud.bareum.remote-host.daemon.plist"]
     with daemons[0].open("rb") as stream:
