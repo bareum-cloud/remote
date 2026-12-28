@@ -1,5 +1,7 @@
 # Bareum Remote
 
+[![checks](https://github.com/bareum-cloud/remote/actions/workflows/ci-checks.yml/badge.svg)](https://github.com/bareum-cloud/remote/actions/workflows/ci-checks.yml)
+
 [한국어](README.ko.md)
 
 Bareum Remote is a Mac app that lets you see and control this Mac from another computer, over Tailscale or a local network.

@@ -1,5 +1,7 @@
 # Bareum Remote
 
+[![checks](https://github.com/bareum-cloud/remote/actions/workflows/ci-checks.yml/badge.svg)](https://github.com/bareum-cloud/remote/actions/workflows/ci-checks.yml)
+
 [English](README.md)
 
 Bareum Remote는 이 Mac의 화면을 다른 컴퓨터에서 보고 조작할 수 있게 하는 Mac 앱입니다. Tailscale이나 같은 네트워크로 접속합니다.
