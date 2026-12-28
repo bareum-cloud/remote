@@ -35,7 +35,9 @@ the way it describes there.
 - **Tailscale (port 7453).** The app publishes an HTTPS address inside your Tailscale network with Tailscale Serve. It refuses to do so
   while Tailscale Funnel makes that port public. The access code is required by default.
 - **LAN / VPN (port 7454).** Sign-in and connection setup use plain HTTP. The access code is always required.
-- **Access code.** Six characters from a set of 32. The app compares at most five sign-in attempts a minute from one IP address.
+- **Access code.** Six characters from a set of 32. The app counts failed sign-ins in a rolling 60-second window, separately by
+  connection type and IP address. Five failures block further code checks. Three failures from sign-in links block further link attempts
+  within that same window. A successful sign-in clears the failure record. When the table is full, new peers share a limit.
 - **Sign-in cookie.** It holds a value derived from the code, not the code itself, and lasts up to 30 days. A new code makes it invalid.
 - **Screen, sound and input** use WebRTC encryption on both paths.
 - **Remote Unlock** uses a small background service on this Mac. It accepts input only from the signed app and needs a build signed with a

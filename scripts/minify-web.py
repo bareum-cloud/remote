@@ -526,7 +526,8 @@ def _check_i18n_packs(web_dir: str) -> int:
     return 0
 
 
-def _minify_dir(web_dir: str, use_esbuild: bool = True, export_i18n_dir: str | None = None) -> int:
+def _minify_dir(web_dir: str, use_esbuild: bool = True, export_i18n_dir: str | None = None,
+                 keep_i18n: bool = False) -> int:
     node = shutil.which("node") or ""
     try:
         esbuild = _find_esbuild() if use_esbuild else ""
@@ -535,7 +536,7 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True, export_i18n_dir: str | N
         return 1
 
     i18n_dir = os.path.join(web_dir, "i18n")
-    if os.path.isdir(i18n_dir):
+    if os.path.isdir(i18n_dir) and not keep_i18n:
         try:
             _, packs = _compute_i18n_packs(i18n_dir)
         except (ValueError, json.JSONDecodeError) as exc:
@@ -631,15 +632,16 @@ def main() -> int:
         _export_i18n_packs(packs, out_dir)
         print(f"Exported {len(packs)} i18n packs (v={version}) to {out_dir}")
         return 0
-    args = [a for a in sys.argv[1:] if a != "--no-esbuild"]
+    args = [a for a in sys.argv[1:] if a not in ("--no-esbuild", "--keep-i18n")]
     use_esbuild = "--no-esbuild" not in sys.argv[1:]
+    keep_i18n = "--keep-i18n" in sys.argv[1:]
     if len(args) != 1 or args[0].startswith("-"):
         print(
-            f"Usage: {sys.argv[0]} [--no-esbuild] <web-dir> | --self-test | --check [web-dir] | --export-i18n <out-dir> [web-dir]",
+            f"Usage: {sys.argv[0]} [--no-esbuild] [--keep-i18n] <web-dir> | --self-test | --check [web-dir] | --export-i18n <out-dir> [web-dir]",
             file=sys.stderr,
         )
         return 2
-    return _minify_dir(args[0], use_esbuild=use_esbuild)
+    return _minify_dir(args[0], use_esbuild=use_esbuild, keep_i18n=keep_i18n)
 
 
 if __name__ == "__main__":

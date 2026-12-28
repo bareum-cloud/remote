@@ -275,11 +275,17 @@ def check_bundle(app, *, run_cli=True):
 
     resources = contents / "Resources"
     web = resources / "Web"
-    js = "\n".join(path.read_text() for path in web.glob("*.js"))
+    scripts = list(web.rglob("*.js"))
+    for path in scripts:
+        subprocess.run(["node", "--input-type=module", "--check"], input=path.read_bytes(), check=True)
+    js = "\n".join(path.read_text() for path in scripts)
     assert js.count('"/i18n"') + js.count("'/i18n'") == 1
     assert (web / "i18n/ko.json").is_file()
     html = (web / "index.html").read_text()
     assert "apple-itunes-app" not in html and "<title>Bareum Remote</title>" in html
+    assert html.count('class="bareum-source-offer"') == 2
+    assert 'href="/bareum-source.css"' in html and (web / "bareum-source.css").is_file()
+    assert "bareum-source-template" in js
     assert info["CFBundleIconFile"] == "TailRemote.icns"
     verify_artwork(contents, info["CFBundleDisplayName"])
     for name in ("LICENSE", "NOTICE.bareum.md", "THIRD_PARTY_LICENSES.md"):

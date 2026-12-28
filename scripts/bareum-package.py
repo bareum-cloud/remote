@@ -27,12 +27,11 @@ def rewrite_plist(path, values):
         plistlib.dump(info, stream)
 
 
-def prepare_web(web, help_url):
+def prepare_web(web, help_url, source_url):
     cdn = "https://dl.tailremote.com/i18n"
     original_help = "https://tailremote.com/SKILL.md"
     replaced_cdn = 0
     removed_banner = 0
-    shutil.copytree(ROOT / "web/i18n", web / "i18n", dirs_exist_ok=True)
     for path in web.rglob("*"):
         if path.suffix not in {".js", ".html", ".json", ".webmanifest", ".svg"}:
             continue
@@ -48,6 +47,10 @@ def prepare_web(web, help_url):
         path.write_text(text)
     if replaced_cdn != 1 or removed_banner != 1:
         raise ValueError("Expected one translation URL and one App Store banner")
+    add_web_source_offer(web, source_url)
+    # 원본 빌드는 번역 파일을 CDN에서 받는다. Bareum은 앱 안에 둔다.
+    subprocess.run([sys.executable, ROOT / "scripts/minify-web.py", "--keep-i18n", web],
+                   check=True, stdout=sys.stderr)
 
 
 def check_signature(app):
@@ -92,10 +95,9 @@ def main(app):
     entry = "Contents/MacOS/" + EXECUTABLE
     rewrite_plist(daemon, {"Label": DAEMON, "BundleProgram": entry, "ProgramArguments": [entry, "--daemon"]})
     resources = contents / "Resources"
-    prepare_web(resources / "Web", help_url)
+    prepare_web(resources / "Web", help_url, source_url)
     for name, data in artwork().items():
         (resources / name).write_bytes(data)
-    add_web_source_offer(resources / "Web", source_url)
     for name in ("LICENSE", "NOTICE.bareum.md", "THIRD_PARTY_LICENSES.md"):
         shutil.copy2(ROOT / name, resources / name)
     verify_artwork(contents, NAME)

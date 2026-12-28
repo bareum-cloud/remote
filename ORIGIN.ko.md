@@ -92,7 +92,10 @@ TailRemote `f35f252`에서 Bareum Remote 1.2.3까지 바뀐 파일은 다음과 
   저희가 더한 줄은 모두 `// Bareum`으로 끝납니다
 - `README.md`, `SECURITY.md`, 이슈 양식 3개, PR 양식: 이 앱에 맞게 새로 썼습니다
 - `SKILL.md`, `docs/DEVELOPMENT.md`, `docs/i18n/`의 8개: 첫머리에 안내만 더했습니다
-- `.github/workflows/ci-checks.yml`은 시험을 실행하고 Bareum Remote Mac 꾸러미를 확인합니다.
+- `macos/build.sh`에서 웹 압축을 미룰 수 있게 해 Bareum 꾸러미에 소스 링크를 먼저 넣습니다.
+- `scripts/minify-web.py`에서 꾸러미에 번역 파일을 둘 수 있게 했습니다.
+- `.github/workflows/ci-checks.yml`은 ASan과 UBSan으로 TailRTC C 시험을 실행하고 Bareum Remote Mac 꾸러미를 확인합니다.
+- `tests/macos/test_release_contract.py`는 원본 배포 스크립트와 지금 Bareum 꾸러미의 자동 검사 단계를 확인합니다.
 
 **지운 것**
 
@@ -110,12 +113,12 @@ git diff --no-renames --name-status f35f2523b973c085f096e1505306072e11428e99 HEA
 
 `git diff`로 TailRemote `f35f252`와 같다는 것을 확인했습니다.
 
-- `windows/`, `linux/`, `web/`, `tailrtc/`, `shared/`, `tests/` 폴더
+- `windows/`, `linux/`, `web/`, `tailrtc/`, `shared/` 폴더
 - `LICENSE`, `THIRD_PARTY_LICENSES.md`, `CHANGELOG.md`
-- `docs/assets/`, `macos/Packaging/`의 원본 파일, `macos/Package.swift`, `macos/build.sh`, `macos/install.sh`, `macos/release.sh`
+- `docs/assets/`, `macos/Packaging/`의 원본 파일, `macos/Package.swift`, `macos/install.sh`, `macos/release.sh`
 
 `scripts/bareum-package.py`는 꾸러미에 넣는 `web/` 사본의 제품 이름, TailRemote URL, 아이콘을 바꾸고 App Store 띠를 뺍니다.
-번역과 소스 링크도 그 사본에 넣습니다.
+소스 링크를 넣은 뒤 압축하고, 바꾼 번역 파일을 사본에 함께 둡니다.
 
 ## 이름과 아이콘
 
@@ -136,7 +139,8 @@ Swift 모듈과 일부 내부 이름은 아직 `TailRemote`입니다.
 ## 저작권 표시, 라이선스, 작성자 기록
 
 - `LICENSE`와 `THIRD_PARTY_LICENSES.md`는 TailRemote의 것과 한 글자도 다르지 않습니다.
-- 앱 꾸러미에는 `LICENSE`, `NOTICE.bareum.md`, `THIRD_PARTY_LICENSES.md`가 들어갑니다.
+- 앱 꾸러미에는 `LICENSE`, `NOTICE.bareum.md`, `THIRD_PARTY_LICENSES.md`가 들어갑니다. 고지에는 정적으로 링크한 Mbed TLS의
+  Apache License 2.0 전문도 들어 있습니다.
 - 저희가 고친 TailRemote의 소스 파일은 TailRemote에서도 머리에 저작권 줄이 없습니다. 남기거나 잃을 줄이 없었습니다.
 - 소스 파일에서 저작권이나 라이선스 고지를 지운 곳은 없습니다. 새로 쓴 `README.md`에도 라이선스, 만든 사람, 고지를 적었습니다.
 - TailRemote의 커밋 571개가 작성자와 해시를 바꾸지 않은 채 이 저장소에 있습니다.

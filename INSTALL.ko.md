@@ -78,12 +78,11 @@ git rev-parse HEAD
 이 뒤의 단계는 모두 이 폴더와 같은 셸에서 실행합니다.
 
 ```sh
-./tailrtc/scripts/build_mbedtls_min.sh
-app="$(./macos/bareum-package.sh)"
-echo "$app"
+app="$(./macos/bareum-package.sh)" && printf '%s\n' "$app"
 ```
 
-첫 스크립트는 GitHub에서 Mbed TLS 3.6.4 소스를 내려받아 SHA-256을 확인합니다. 마지막 줄에 `/Bareum Remote.app`으로 끝나는 경로가
+꾸러미 스크립트는 GitHub에서 Mbed TLS 3.6.4 소스를 내려받아 SHA-256을 확인합니다. 셸의 `TAILRTC_MBEDTLS_PREFIX` 값과 관계없이
+저장소의 전용 폴더 `tailrtc/.deps/bareum-mbedtls`를 씁니다. 마지막 줄에 `/Bareum Remote.app`으로 끝나는 경로가
 나와야 합니다. 비어 있으면 빌드가 실패한 것입니다.
 
 > [!WARNING]
@@ -127,25 +126,36 @@ Bareum Remote가 켜져 있으면 먼저 종료합니다. 메뉴 막대 아이�
 `"$HOME/.local/bin/bareum-remote" stop`을 실행합니다.
 
 ```sh
-./macos/bareum-install.sh "$app" --applications-dir /Applications
+applications_dir="/Applications"
+./macos/bareum-install.sh "$app" --applications-dir "$applications_dir"
 ```
 
-`Installed /Applications/Bareum Remote.app (…/.local/bin/bareum-remote)`가 나옵니다. 있던 앱을 바꾸었으면 그 앞에 `Previous app:`과
+설치한 앱과 명령의 경로가 나옵니다. 있던 앱을 바꾸었으면 그 앞에 `Previous app:`과
 위치가 나옵니다. 되돌릴 때 필요하니 적어 둡니다.
 
-- `~/Applications`에 이미 설치했으면 `--applications-dir "$HOME/Applications"`를 써서 앱을 하나만 둡니다.
-- 관리자 계정은 `sudo` 없이 `/Applications`에 쓸 수 있습니다. 다른 계정이면 `~/Applications`를 씁니다.
+- `~/Applications`에 이미 설치했거나 관리자 계정이 아니면 설치 스크립트를 실행하기 전에
+  `applications_dir="$HOME/Applications"`로 정합니다. 이후 단계에서도 같은 값을 씁니다.
 
 ## 6. 확인하기
 
 ```sh
-plutil -extract CFBundleShortVersionString raw "/Applications/Bareum Remote.app/Contents/Info.plist"
+installed_app="$applications_dir/Bareum Remote.app"
+plutil -extract CFBundleShortVersionString raw "$installed_app/Contents/Info.plist"
 "$HOME/.local/bin/bareum-remote" --help | head -1
-open "/Applications/Bareum Remote.app"
+```
+
+`1.2.3` 이상과 `Bareum Remote`로 시작하는 한 줄이 나와야 합니다.
+
+Tailscale이 없는 Mac에서 앱을 처음 열면 7454번 포트에 평문 HTTP 방식의 LAN / VPN 로그인 서버가 열립니다. Tailscale이 없거나
+설치 여부를 확인할 수 없으면 처음 열기 전에 사람에게 이 사실을 알립니다. 믿을 수 있는 네트워크라고 확인받고 사람이 열기에
+동의할 때까지 앱을 닫아 둡니다.
+
+```sh
+open "$installed_app"
 sleep 5; pgrep -fl "Bareum Remote.app/Contents/MacOS/BareumRemoteHost"
 ```
 
-`1.2.3` 이상, `Bareum Remote`로 시작하는 한 줄, 실행 중인 앱 한 줄이 나와야 합니다.
+앱을 열었으면 실행 중인 앱 한 줄이 나와야 합니다.
 
 ## 7. 사람만 할 수 있는 것
 
@@ -177,20 +187,21 @@ git pull --ff-only
 
 ## 되돌리기
 
-앱을 종료하고, 설치할 때 나온 위치의 이전 앱을 설치합니다.
+앱을 종료하고, 설치할 때 나온 위치의 이전 앱을 설치합니다. 새 셸이라면 `applications_dir`를 5단계에서 쓴 폴더로 정합니다.
 
 ```sh
-./macos/bareum-install.sh "<이전 앱 위치>" --applications-dir /Applications
+./macos/bareum-install.sh "<이전 앱 위치>" --applications-dir "$applications_dir"
 ```
 
 이전 앱은 앱 옆의 `.bareum-install-…`이라는 숨은 폴더에 있습니다. 필요 없어지면 사람이 그 폴더를 휴지통에 넣으면 됩니다.
 
 ## 지우기
 
-**원격 잠금 해제**가 켜져 있으면 사람이 앱에서 끄고 앱을 종료합니다. 그런 다음 소스 폴더에서 실행합니다.
+**원격 잠금 해제**가 켜져 있으면 사람이 앱에서 끄고 앱을 종료합니다. 새 셸이라면 `applications_dir`를 5단계에서 쓴 폴더로
+정합니다. 그런 다음 소스 폴더에서 실행합니다.
 
 ```sh
-./macos/bareum-uninstall.sh --applications-dir /Applications
+./macos/bareum-uninstall.sh --applications-dir "$applications_dir"
 ```
 
 Tailscale 주소를 닫고, 로그인 시 실행을 풀고, 앱을 휴지통으로 옮기고, 명령을 지웁니다. 접속 코드가 든 설정은
@@ -203,12 +214,12 @@ Tailscale 주소를 닫고, 로그인 시 실행을 풀고, 앱을 휴지통으�
 | `invalid active developer path` | Command Line Tools가 없습니다. 1단계를 봅니다 |
 | `Error: cmake is required` | CMake를 설치합니다. 1단계를 봅니다 |
 | Mbed TLS 내려받기나 SHA-256 확인이 실패함 | 네트워크를 확인하고 다시 실행합니다. 확인이 두 번 실패하면 멈춥니다 |
-| `'mbedtls/…' file not found`나 `libmbedtls`가 없다는 오류 | `./tailrtc/scripts/build_mbedtls_min.sh`를 먼저 실행합니다 |
+| `'mbedtls/…' file not found`나 `libmbedtls`가 없다는 오류 | `./macos/bareum-package.sh --build-mbedtls`를 실행하고 출력을 확인한 뒤 3단계를 다시 합니다 |
 | `UPDATE_BASE_URL must be empty for this build.` | `unset UPDATE_BASE_URL`을 실행하고 다시 빌드합니다 |
 | `Install requires a packaged app.`이나 `Not a Bareum Remote host bundle` | `$app`이 비었거나 틀렸습니다. 같은 셸에서 3단계를 다시 합니다 |
 | `A different app occupies …` | 같은 이름의 다른 앱이 있습니다. Viewer 1.1.0일 수 있습니다. 1단계를 봅니다 |
 | `A different command occupies …` | `~/.local/bin/bareum-remote`가 `~/Applications` 등 다른 곳의 앱을 가리킵니다. 그 폴더에 설치합니다 |
-| `/Applications`에 `Permission denied` | `--applications-dir "$HOME/Applications"`를 씁니다. `sudo`를 쓰지 않습니다 |
+| `/Applications`에 `Permission denied` | `applications_dir="$HOME/Applications"`로 정합니다. `sudo`를 쓰지 않습니다 |
 | `command not found: bareum-remote` | `~/.local/bin`이 `PATH`에 없습니다. 전체 경로로 실행합니다 |
 | 창에서 HTTPS 인증서가 필요하다고 함 | 사람이 Tailscale 네트워크의 [HTTPS 인증서](https://tailscale.com/docs/how-to/set-up-https-certificates)를 켭니다 |
 | macOS가 앱을 열 수 없다고 함 | 이 Mac에서 빌드한 앱에서는 나오지 않아야 합니다. 멈추고 묻습니다 |

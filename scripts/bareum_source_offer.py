@@ -1,4 +1,3 @@
-import re
 from html import escape
 from pathlib import Path
 from shutil import copy2
@@ -34,8 +33,8 @@ def add_web_source_offer(web, url):
             '<span lang="ko">소스 코드 · AGPL-3.0</span></a>')
     page = web / "index.html"
     text = page.read_text(encoding="utf-8")
-    marker = '<link rel="stylesheet" href="/style.css"'
-    text = replace_once(text, marker, '<link rel="stylesheet" href="/bareum-source.css">' + marker)
+    marker = '<link rel="stylesheet" href="/style.css" />'
+    text = replace_once(text, marker, marker + '<link rel="stylesheet" href="/bareum-source.css">')
     marker = '<div class="connectionActions">'
     text = replace_once(text, marker, link + marker)
     marker = '<template id="displayMode">'
@@ -44,9 +43,8 @@ def add_web_source_offer(web, url):
 
     panels = web / "panels.js"
     text = panels.read_text(encoding="utf-8")
-    text, count = re.subn(r"\bsyncDataSaverUi\s*=\s*streamPanel\.syncDataSaverUi;",
-                         r"content.prepend($('bareum-source-template').content.cloneNode(true));\n\g<0>", text)
-    if count != 1:
-        raise ValueError("Expected one stream settings insertion point")
+    marker = "    syncDataSaverUi = streamPanel.syncDataSaverUi;"
+    text = replace_once(text, marker,
+                        "    content.prepend($('bareum-source-template').content.cloneNode(true));\n" + marker)
     panels.write_text(text, encoding="utf-8")
     copy2(Path(__file__).with_name("bareum-source.css"), web / "bareum-source.css")

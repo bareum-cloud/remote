@@ -2,13 +2,30 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 macos_dir=$PWD
-repo_dir=$(cd .. && pwd)
+repo_dir=$(cd .. && pwd -P)
+deps="$repo_dir/tailrtc/.deps"
+export TAILRTC_MBEDTLS_PREFIX="$deps/bareum-mbedtls"
+
+build_mbedtls() {
+    if [[ -L "$repo_dir/tailrtc" || -L "$deps" || -L "$TAILRTC_MBEDTLS_PREFIX" ]]; then
+        printf '%s\n' 'The Bareum Mbed TLS build paths must not be symbolic links.' >&2
+        return 2
+    fi
+    "$repo_dir/tailrtc/scripts/build_mbedtls_min.sh" >&2
+}
+
+if [[ "${1:-}" == --build-mbedtls ]]; then
+    build_mbedtls
+    printf '%s\n' "$TAILRTC_MBEDTLS_PREFIX"
+    exit
+fi
 python3 "$repo_dir/scripts/bareum-package.py" --check-source-url # Bareum
 
 if [[ -n "${UPDATE_BASE_URL:-}" ]]; then
     printf '%s\n' 'UPDATE_BASE_URL must be empty for this build.' >&2
     exit 2
 fi
+build_mbedtls
 mkdir -p .build
 stage=$(mktemp -d "$macos_dir/.build/bareum-package.XXXXXX")
 mkdir "$stage/macos"
@@ -37,7 +54,7 @@ ln -s "$repo_dir/scripts" "$stage/scripts"
             return 2
         fi
     }
-    export SIGN_IDENTITY=- HARDENED_RUNTIME=0
+    export SIGN_IDENTITY=- HARDENED_RUNTIME=0 TAILREMOTE_SKIP_WEB_MINIFY=1
     SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
     export SDKROOT
     export -f rm

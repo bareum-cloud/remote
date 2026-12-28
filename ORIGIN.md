@@ -93,7 +93,10 @@ The list below records the changes from TailRemote `f35f252` through Bareum Remo
   Every line we added to these ends with `// Bareum`
 - `README.md`, `SECURITY.md`, 3 issue templates and the pull request template: rewritten for this app
 - `SKILL.md`, `docs/DEVELOPMENT.md` and the 8 files in `docs/i18n/`: a note at the top only
-- `.github/workflows/ci-checks.yml` runs tests and verifies a Bareum Remote macOS bundle
+- `macos/build.sh` can defer web minification so the Bareum packager can add the source links before bundling JavaScript.
+- `scripts/minify-web.py` can keep the local translation files in the bundle.
+- `.github/workflows/ci-checks.yml` runs the TailRTC C tests with ASan and UBSan and verifies a Bareum Remote macOS bundle.
+- `tests/macos/test_release_contract.py` checks the current Bareum bundle step as well as the inherited release script.
 
 **Deleted**
 
@@ -111,12 +114,12 @@ git diff --no-renames --name-status f35f2523b973c085f096e1505306072e11428e99 HEA
 
 Identical to TailRemote `f35f252`, by `git diff`:
 
-- the folders `windows/`, `linux/`, `web/`, `tailrtc/`, `shared/` and `tests/`
+- the folders `windows/`, `linux/`, `web/`, `tailrtc/` and `shared/`
 - `LICENSE`, `THIRD_PARTY_LICENSES.md` and `CHANGELOG.md`
-- `docs/assets/`, the original files in `macos/Packaging/`, `macos/Package.swift`, `macos/build.sh`, `macos/install.sh` and `macos/release.sh`
+- `docs/assets/`, the original files in `macos/Packaging/`, `macos/Package.swift`, `macos/install.sh` and `macos/release.sh`
 
 `scripts/bareum-package.py` replaces the product name, TailRemote URLs and icons in the bundled copy of `web/`, removes the
-App Store banner, and adds translations and the source offer.
+App Store banner, and adds the source offer before minification. It keeps the updated translation files in that copy.
 
 ## Names and icons
 
@@ -137,7 +140,8 @@ Packaging checks SHA-256 hashes for the original artwork and verifies the bundle
 ## Copyright notices, license and authorship
 
 - `LICENSE` and `THIRD_PARTY_LICENSES.md` are byte for byte the same as in TailRemote.
-- The app bundle includes `LICENSE`, `NOTICE.bareum.md` and `THIRD_PARTY_LICENSES.md`.
+- The app bundle includes `LICENSE`, `NOTICE.bareum.md` and `THIRD_PARTY_LICENSES.md`. The notice carries the full Apache
+  License 2.0 text for the statically linked Mbed TLS library.
 - The source files of TailRemote that we modified have no copyright line at the top in TailRemote either, so there was none to keep or lose.
 - No copyright or license notice was removed from a source file. The rewritten `README.md` still names the license, the author and the notices.
 - TailRemote's 571 commits are in this repository with their original authors and hashes.

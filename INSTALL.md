@@ -78,12 +78,11 @@ git rev-parse HEAD
 Run every later step in this folder, in the same shell.
 
 ```sh
-./tailrtc/scripts/build_mbedtls_min.sh
-app="$(./macos/bareum-package.sh)"
-echo "$app"
+app="$(./macos/bareum-package.sh)" && printf '%s\n' "$app"
 ```
 
-The first script downloads the Mbed TLS 3.6.4 source from GitHub and checks its SHA-256. The last line has to be a path that ends in
+The packaging script downloads Mbed TLS 3.6.4 from GitHub and checks its SHA-256. It uses the checkout's dedicated
+`tailrtc/.deps/bareum-mbedtls` folder regardless of the shell's `TAILRTC_MBEDTLS_PREFIX`. The last line has to be a path that ends in
 `/Bareum Remote.app`. If it is empty, the build failed.
 
 > [!WARNING]
@@ -127,25 +126,36 @@ Expected: `signature ok`, then `flags=0x10002(adhoc,runtime)`, or `flags=0x10000
 If Bareum Remote is running, quit it first: menu bar icon → **Quit Bareum Remote**, or `"$HOME/.local/bin/bareum-remote" stop`.
 
 ```sh
-./macos/bareum-install.sh "$app" --applications-dir /Applications
+applications_dir="/Applications"
+./macos/bareum-install.sh "$app" --applications-dir "$applications_dir"
 ```
 
-It prints `Installed /Applications/Bareum Remote.app (…/.local/bin/bareum-remote)`. When it replaced an app, it first prints
+It prints the installed app and command paths. When it replaced an app, it first prints
 `Previous app:` and where that is. Write that path down; you need it to go back.
 
-- For an existing installation in `~/Applications`, use `--applications-dir "$HOME/Applications"` so that there is only one copy.
-- `/Applications` can be written to without `sudo` by an administrator account. For another account, use `~/Applications`.
+- For an existing installation in `~/Applications` or a non-administrator account, set `applications_dir="$HOME/Applications"`
+  before running the installer. Keep that value for the following steps.
 
 ## 6. Check
 
 ```sh
-plutil -extract CFBundleShortVersionString raw "/Applications/Bareum Remote.app/Contents/Info.plist"
+installed_app="$applications_dir/Bareum Remote.app"
+plutil -extract CFBundleShortVersionString raw "$installed_app/Contents/Info.plist"
 "$HOME/.local/bin/bareum-remote" --help | head -1
-open "/Applications/Bareum Remote.app"
+```
+
+Expect `1.2.3` or later and a line that starts with `Bareum Remote`.
+
+On first launch without Tailscale, the app starts a plain HTTP LAN / VPN sign-in server on port 7454. If Tailscale is missing or
+you cannot confirm it is installed, tell the person before opening the app for the first time. Wait until they confirm the network
+is trusted and agree to open the app. Until then, leave the app closed.
+
+```sh
+open "$installed_app"
 sleep 5; pgrep -fl "Bareum Remote.app/Contents/MacOS/BareumRemoteHost"
 ```
 
-Expected: `1.2.3` or later, a line that starts with `Bareum Remote`, and one line for the running app.
+After opening, expect one line for the running app.
 
 ## 7. What only the person can do
 
@@ -177,10 +187,10 @@ permissions again. If a switch is already on but does not work, the person remov
 
 ## Go back
 
-Quit the app and install the previous one from the path that was printed:
+Quit the app and install the previous one from the path that was printed. In a new shell, set `applications_dir` to the folder used in step 5.
 
 ```sh
-./macos/bareum-install.sh "<previous app path>" --applications-dir /Applications
+./macos/bareum-install.sh "<previous app path>" --applications-dir "$applications_dir"
 ```
 
 The previous app is in a hidden folder named `.bareum-install-…` next to the app. The person can move that folder to the Trash when it is
@@ -188,10 +198,11 @@ no longer needed.
 
 ## Uninstall
 
-The person turns off **Remote unlock** in the app if it is on, and quits the app. Then, in the source folder:
+The person turns off **Remote unlock** in the app if it is on, and quits the app. In a new shell, set `applications_dir` to the folder
+used in step 5. Then run this in the source folder:
 
 ```sh
-./macos/bareum-uninstall.sh --applications-dir /Applications
+./macos/bareum-uninstall.sh --applications-dir "$applications_dir"
 ```
 
 It closes the Tailscale address, turns off launch at login, moves the app to the Trash and removes the command. It keeps the settings, which
@@ -205,12 +216,12 @@ entries in Privacy & Security.
 | `invalid active developer path` | The Command Line Tools are missing. See step 1 |
 | `Error: cmake is required` | Install CMake. See step 1 |
 | The Mbed TLS download or its SHA-256 check fails | Check the network and run the script again. If the check fails twice, stop |
-| `'mbedtls/…' file not found`, or `libmbedtls` missing | Run `./tailrtc/scripts/build_mbedtls_min.sh` first |
+| `'mbedtls/…' file not found`, or `libmbedtls` missing | Run `./macos/bareum-package.sh --build-mbedtls` and check its output before retrying step 3 |
 | `UPDATE_BASE_URL must be empty for this build.` | Run `unset UPDATE_BASE_URL` and build again |
 | `Install requires a packaged app.` or `Not a Bareum Remote host bundle` | `$app` is empty or wrong. Run step 3 again in the same shell |
 | `A different app occupies …` | Another app has that name, probably Viewer 1.1.0. See step 1 |
 | `A different command occupies …` | `~/.local/bin/bareum-remote` points to another copy, for example one in `~/Applications`. Install to that folder |
-| `Permission denied` for `/Applications` | Use `--applications-dir "$HOME/Applications"`. Do not use `sudo` |
+| `Permission denied` for `/Applications` | Set `applications_dir="$HOME/Applications"`. Do not use `sudo` |
 | `command not found: bareum-remote` | `~/.local/bin` is not in `PATH`. Use the full path |
 | The window says HTTPS certificates are needed | The person turns on [HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates) for their Tailscale network |
 | macOS says the app cannot be opened | It should not happen with an app built on this Mac. Stop and ask |

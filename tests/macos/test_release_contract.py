@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import shutil
 import stat
 import subprocess
@@ -8,7 +10,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RELEASE_SH = REPO_ROOT / "macos" / "release.sh"
-RELEASE_YML = REPO_ROOT / ".github" / "workflows" / "release.yml"
+CHECKS_YML = REPO_ROOT / ".github" / "workflows" / "ci-checks.yml"
 TEAM_ID = "ABCDE12345"
 DEV_ID = f"Developer ID Application: TailRemote Test ({TEAM_ID})"
 
@@ -277,33 +279,13 @@ class MacOSReleaseContractTest(unittest.TestCase):
         proc_dmg_team, _, _ = self._run_release({}, {"STUB_CODESIGN_DMG_META": dmg_wrong_team})
         self.assertNotEqual(proc_dmg_team.returncode, 0)
 
-    def test_release_workflow_enforces_fail_closed_macos_signing(self):
-        yml = RELEASE_YML.read_text(encoding="utf-8")
-
-        cert_run = _extract_step_run(yml, "Import Apple Developer ID certificate")
-        cert_proc = subprocess.run(
-            ["bash", "-euo", "pipefail", "-c", cert_run],
-            env={"PATH": "/usr/bin:/bin", "MACOS_CERT_P12": "", "MACOS_CERT_PASSWORD": ""},
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertNotEqual(cert_proc.returncode, 0)
-
-        notary_run = _extract_step_run(yml, "Store Apple notarytool profile")
-        notary_proc = subprocess.run(
-            ["bash", "-euo", "pipefail", "-c", notary_run],
-            env={"PATH": "/usr/bin:/bin", "APPLE_ID": "", "APPLE_TEAM_ID": "", "APPLE_APP_PASSWORD": ""},
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertNotEqual(notary_proc.returncode, 0)
-
-        build_step = _extract_step_block(yml, "Build and package macOS app")
-        self.assertIn("APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}", build_step)
-        self.assertIn("run: ./macos/release.sh", build_step)
-        self.assertIn("name: macos-arm64\n          if-no-files-found: error", yml)
+    def test_workflow_builds_and_checks_the_same_app_without_running_it(self):
+        run = _extract_step_run(CHECKS_YML.read_text(encoding="utf-8"),
+                                "Build and verify the macOS bundle")
+        self.assertEqual(run.splitlines(), [
+            'app=$(./macos/bareum-package.sh)',
+            'python3 scripts/test-bareum-host.py --bundle "$app" --no-app-exec',
+        ])
 
 
 if __name__ == "__main__":

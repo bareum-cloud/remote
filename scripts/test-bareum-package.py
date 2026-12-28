@@ -3,7 +3,6 @@ import html.parser
 import importlib
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,14 +49,11 @@ class BundleTests(unittest.TestCase):
         contents = self.root / "Contents"
         web = contents / "Resources/Web"
         shutil.copytree(PACKAGE.ROOT / "web", web)
-        subprocess.run([sys.executable, PACKAGE.ROOT / "scripts/minify-web.py", web], check=True,
-                       capture_output=True)
-        PACKAGE.prepare_web(web, "")
+        url = "https://example.org/source?x=1&y=2"
+        PACKAGE.prepare_web(web, "", url)
         for path, data in PACKAGE.artwork().items():
             (contents / "Resources" / path).write_bytes(data)
 
-        url = "https://example.org/source?x=1&y=2"
-        PACKAGE.add_web_source_offer(web, url)
         page = (web / "index.html").read_text(encoding="utf-8")
         links = SourceLinks(page).links
         self.assertEqual([section for section, _ in links], ["connection", "bareum-source-template"])
@@ -68,9 +64,15 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(link["referrerpolicy"], "no-referrer")
         self.assertEqual(page.count("Source code · AGPL-3.0"), 2)
         self.assertEqual(page.count("소스 코드 · AGPL-3.0"), 2)
-        self.assertIn('href="/bareum-source.css"', page)
-        panels = (web / "panels.js").read_text(encoding="utf-8")
-        self.assertIn("content.prepend($('bareum-source-template').content.cloneNode(true))", panels)
+        self.assertLess(page.index('href="/style.css"'), page.index('href="/bareum-source.css"'))
+        self.assertIn(".bareum-source-offer", (web / "bareum-source.css").read_text())
+        for translation in web.glob("i18n/*.json"):
+            self.assertNotIn("tailremote.com", translation.read_text().lower())
+        self.assertIn(PACKAGE.NAME, (web / "i18n/ko.json").read_text())
+        panels = web / "panels.js"
+        self.assertIn("bareum-source-template", (panels if panels.exists() else web / "app.js").read_text())
+        for path in web.rglob("*.js"):
+            subprocess.run(["node", "--input-type=module", "--check"], input=path.read_bytes(), check=True)
         verify_artwork(contents, PACKAGE.NAME)
 
         duplicate = web / "renamed-resource.bin"

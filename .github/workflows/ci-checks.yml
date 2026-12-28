@@ -26,7 +26,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Build Mbed TLS
-        run: ./tailrtc/scripts/build_mbedtls_min.sh
+        run: |
+          prefix=$(./macos/bareum-package.sh --build-mbedtls)
+          printf 'TAILRTC_MBEDTLS_PREFIX=%s\n' "$prefix" >> "$GITHUB_ENV"
+      - name: TailRTC C tests (Mbed TLS and OpenSSL)
+        run: |
+          cmake -S tailrtc -B .build/tailrtc-mbedtls -DTAILRTC_BUILD_TESTS=ON -DTAILRTC_ENABLE_SANITIZERS=ON
+          cmake --build .build/tailrtc-mbedtls --parallel
+          ctest --test-dir .build/tailrtc-mbedtls --output-on-failure
+          cmake -S tailrtc -B .build/tailrtc-openssl -DTAILRTC_CRYPTO_BACKEND=openssl -DTAILRTC_BUILD_TESTS=ON -DTAILRTC_ENABLE_SANITIZERS=ON -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
+          cmake --build .build/tailrtc-openssl --parallel
+          ctest --test-dir .build/tailrtc-openssl --output-on-failure
       - name: Swift tests
         run: swift test --package-path macos
       - name: Web tests
@@ -39,6 +49,7 @@ jobs:
           python3 -m unittest -v tests/macos/test_release_contract.py
           python3 scripts/test-bareum-package.py
       - name: Build and verify the macOS bundle
+        shell: bash
         run: |
           app=$(./macos/bareum-package.sh)
           python3 scripts/test-bareum-host.py --bundle "$app" --no-app-exec
