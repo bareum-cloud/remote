@@ -468,9 +468,9 @@ final class DropTargetProbe {
         initialSettleMs: Int = 50,
         pollIntervalMs: Int = 15
     ) async -> Bool {
-        guard let targetPID else { return false }
-        guard postClick() else { return false }
+        guard let targetPID, BareumAdmission.inputAllowed, postClick() else { return false } // Bareum
         if frontmostPID() != targetPID {
+            guard BareumAdmission.inputAllowed else { return false } // Bareum
             activate(targetPID)
         }
 
@@ -479,11 +479,13 @@ final class DropTargetProbe {
             try? await Task.sleep(for: .milliseconds(initialSettleMs))
         }
         while frontmostPID() != targetPID, CFAbsoluteTimeGetCurrent() < deadline {
+            guard BareumAdmission.inputAllowed else { return false } // Bareum
             try? await Task.sleep(for: .milliseconds(pollIntervalMs))
         }
         guard frontmostPID() == targetPID else {
             return false
         }
+        guard BareumAdmission.inputAllowed else { return false } // Bareum
         return await postPasteShortcut()
     }
 
@@ -507,13 +509,15 @@ final class DropTargetProbe {
         cmdUp.type = .flagsChanged
         cmdUp.flags = []
 
+        guard BareumAdmission.inputAllowed else { return false } // Bareum
         post(cmdDown)
+        defer { post(cmdUp) } // Bareum
+        guard BareumAdmission.inputAllowed else { return false } // Bareum
         post(keyDown)
         if keyHoldMs > 0 {
             try? await Task.sleep(for: .milliseconds(keyHoldMs))
         }
         post(keyUp)
-        post(cmdUp)
         return true
     }
 
@@ -538,7 +542,9 @@ final class DropTargetProbe {
                       let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left) else {
                     return false
                 }
+                guard BareumAdmission.inputAllowed else { return false } // Bareum
                 move.post(tap: .cghidEventTap)
+                guard BareumAdmission.inputAllowed else { return false } // Bareum
                 down.post(tap: .cghidEventTap)
                 up.post(tap: .cghidEventTap)
                 return true

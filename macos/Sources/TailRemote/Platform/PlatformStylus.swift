@@ -69,6 +69,7 @@ final class PlatformStylusState {
     private let queue: DispatchQueue
     private let inactivityTimeoutNs: UInt64
     var modifierFlagsProvider: (() -> CGEventFlags)?
+    var canPost: () -> Bool = { true } // Bareum
     private var inactivityTimer: DispatchSourceTimer?
     private var timerArmed = false
     private var lastActivityNs: UInt64 = 0
@@ -124,7 +125,6 @@ final class PlatformStylusState {
                 modifierFlags: modifierFlags,
                 postEvent: postEvent
             )
-            inProximity = true
             currentEraser = frame.eraser
         } else if frame.eraser != currentEraser {
             if inContact {
@@ -209,7 +209,6 @@ final class PlatformStylusState {
         case .down:
             let mouseType: CGEventType = inContact ? .leftMouseDragged : .leftMouseDown
             let clickState: Int64 = inContact ? 0 : 1
-            inContact = true
             let pressure = min(max(Double(frame.pressure) / 65535.0, 0.0), 1.0)
             emitTabletMouse(
                 type: mouseType,
@@ -426,6 +425,8 @@ final class PlatformStylusState {
         event.setIntegerValueField(.tabletProximityEventVendorID, value: 1)
         event.setIntegerValueField(.tabletProximityEventTabletID, value: 1)
         event.setIntegerValueField(.tabletProximityEventCapabilityMask, value: Self.capabilityMask)
+        guard !entering || canPost() else { return } // Bareum
+        inProximity = entering // Bareum
         postEvent(event)
     }
 
@@ -470,6 +471,8 @@ final class PlatformStylusState {
         event.setIntegerValueField(.tabletEventPointX, value: Int64(xRaw))
         event.setIntegerValueField(.tabletEventPointY, value: Int64(yRaw))
         event.setIntegerValueField(.tabletEventDeviceID, value: 1)
+        guard type == .leftMouseUp || canPost() else { return } // Bareum
+        if type == .leftMouseDown { inContact = true } // Bareum
         postEvent(event)
     }
 }

@@ -363,7 +363,7 @@ macos/Sources/TailRemote/Platform/PlatformDisplays.swift	214	229	같음
 macos/Sources/TailRemote/Platform/PlatformDisplays.swift	527	545	같음
 macos/Sources/TailRemote/Platform/PlatformInput.swift	108	101	메인에서 누름 상태 관리
 macos/Sources/TailRemote/Platform/PlatformInput.swift	158	Media/MediaEngine.swift:450	화면 전환 때 누름 상태 초기화
-macos/Sources/TailRemote/Platform/PlatformInput.swift	391	Bareum/BareumInputDelivery.swift:28	메인에서 전환 성공을 확인하고 실패하면 원래 키 전달
+macos/Sources/TailRemote/Platform/PlatformInput.swift	391	Bareum/BareumInputDelivery.swift:29	메인에서 전환 성공을 확인하고 실패하면 원래 키 전달
 macos/Sources/TailRemote/Platform/PlatformTransfer.swift	295	295	같음
 macos/Sources/TailRemote/Platform/PlatformTransfer.swift	495	495	같음
 macos/Sources/TailRemote/Platform/PlatformTransfer.swift	618	618	같음
@@ -371,8 +371,8 @@ macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	11	11	격리 밖�
 macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	12	12	같음
 macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	13	13	같음
 macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	21	21	같음
-macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	437	461	같음
-macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	486	510	같음
+macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	437	462	같음
+macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	486	511	같음
 macos/Sources/TailRemote/Server.swift	89	89	같음
 macos/Sources/TailRemote/Server.swift	92	92	같음
 macos/Sources/TailRemote/Server.swift	96	96	같음

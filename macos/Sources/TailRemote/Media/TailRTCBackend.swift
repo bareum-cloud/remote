@@ -120,6 +120,7 @@ final class TailRTCSession: @unchecked Sendable {
         var pendingBitrateBps: Int?
         var pendingInboundDCBytes: Int = 0
         var pendingInboundDCItems: Int = 0
+        var overflowReleases = Set<BareumInputRelease>() // Bareum
         var pacerActive = false
     }
 
@@ -219,7 +220,8 @@ final class TailRTCSession: @unchecked Sendable {
             let box = Unmanaged<TailRTCCallbackBox>.fromOpaque(userData).takeUnretainedValue()
             guard let session = box.session else { return }
             if let dataPtr, len > 0, dataPtr.pointee >= 0x01, dataPtr.pointee <= 0x09 {
-                guard let input = session.inputSession, session.reserveInboundDCBudget(bytes: len) else { return } // Bareum
+                let bytes = UnsafeRawBufferPointer(start: dataPtr, count: len) // Bareum
+                guard let input = session.inputSession, session.reserveInboundDCBudget(bytes: len, input: bytes) else { return } // Bareum
                 let data = Data(bytes: dataPtr, count: len) // Bareum
                 DispatchQueue.main.async { // Bareum
                     input.bareumDeliver(data, closed: { session.closed || session.inputSession !== input }, finished: { // Bareum
@@ -438,12 +440,17 @@ final class TailRTCSession: @unchecked Sendable {
         }
     }
 
-    private func reserveInboundDCBudget(bytes: Int) -> Bool {
-        stateLock.withLock { state in
+    func reserveInboundDCBudget(bytes: Int, input: UnsafeRawBufferPointer? = nil) -> Bool { // Bareum
+        let isInput = input != nil // Bareum
+        let release = input.flatMap(BareumInputRelease.init) // Bareum
+        return stateLock.withLock { state in // Bareum
             let cost = max(bytes, 1)
             if state.pendingInboundDCItems + 1 > Self.maxPendingInboundDCItems ||
                 state.pendingInboundDCBytes + cost > Self.maxPendingInboundDCBytes {
-                return false
+                guard let release, state.overflowReleases.insert(release).inserted else { return false } // Bareum
+            } else if isInput { // Bareum
+                // 다음 입력을 받기 전까지 같은 해제는 한 번만 대기시킨다. // Bareum
+                state.overflowReleases.removeAll(keepingCapacity: true) // Bareum
             }
             state.pendingInboundDCItems += 1
             state.pendingInboundDCBytes += cost

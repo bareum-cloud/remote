@@ -173,8 +173,16 @@ final class BareumSettingsTests: XCTestCase {
         do { try await display.match(98, width: 1700, height: 800, hiDPI: false); XCTFail() }
         catch { XCTAssertTrue(error is BareumAccessError) }
         XCTAssertEqual(changes, 1)
-        do { try await display.restoreMode(99); XCTFail() } catch { XCTAssertTrue(error is BareumAccessError) }
-        XCTAssertEqual(width, 1200)
+        changes = 0
+        await display.restoreMatchedModes()
+        XCTAssertEqual(changes, 0)
+        for id: CGDirectDisplayID in [99, 98] {
+            do { try await display.restoreMode(id); XCTFail() }
+            catch BareumAccessError.needsReview {}
+            catch { XCTFail("설정 확인 오류가 필요합니다.") }
+            XCTAssertEqual(changes, 0)
+            XCTAssertEqual(width, 1600)
+        }
         XCTAssertEqual(try Data(contentsOf: url), data)
     }
 

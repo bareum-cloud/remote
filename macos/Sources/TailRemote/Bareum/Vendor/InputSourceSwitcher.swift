@@ -7,16 +7,17 @@ import Carbon
 @MainActor
 enum InputSourceSwitcher {
     /// False if Caps Lock does not switch input sources here: it is then an ordinary key.
-    static func capsLockPressed() -> Bool {
+    static func capsLockPressed(canSwitchNow: () -> Bool = { true }) -> Bool {
         // The daemon and the login-window host run as root, without the user's settings.
         guard getuid() != 0, capsLockSwitches else { return false }
         guard let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
               let target = sourceToSelect(from: current) else { return false }
         // What the Input menu does: the app being typed in makes the switch.
-        if selectInFocusedApp(target) { return true }
+        if selectInFocusedApp(target, canSwitchNow: canSwitchNow) { return true }
+        guard canSwitchNow() else { return false }
         // From a background app this can change the menu bar only, so it comes second.
         NSLog("CokacRemote: the focused app was not reached to switch the input source")
-        return TISSelectInputSource(target) == noErr
+        return canSwitchNow() && TISSelectInputSource(target) == noErr
     }
 
     /// The setting, or, where it was never written, on if there is a source to switch to.
@@ -95,10 +96,10 @@ enum InputSourceSwitcher {
 
     /// Asks the app with the keyboard to select `source`, through the port the Input menu
     /// uses. Waits for the answer, so the keys typed next go to the new source.
-    private static func selectInFocusedApp(_ source: TISInputSource) -> Bool {
+    private static func selectInFocusedApp(_ source: TISInputSource, canSwitchNow: () -> Bool) -> Bool {
         guard let pid = keyFocusPID() else { return false }
         // This app itself: it cannot answer while it waits, and TIS works from the focused app.
-        if pid == getpid() { return TISSelectInputSource(source) == noErr }
+        if pid == getpid() { return canSwitchNow() && TISSelectInputSource(source) == noErr }
 
         guard let flatten = symbol("_CreateFlattenedInputSource", as: FlattenFn.self),
               let remotePort = symbol("CFMessagePortCreatePerProcessRemote", as: RemotePortFn.self) else { return false }
@@ -110,6 +111,7 @@ enum InputSourceSwitcher {
 
         let selectSource: Int32 = 7
         var reply: Unmanaged<CFData>?
+        guard canSwitchNow() else { return false }
         let status = CFMessagePortSendRequest(port, selectSource, data, 0.3, 0.3, CFRunLoopMode.defaultMode.rawValue, &reply)
         let answer = reply?.takeRetainedValue()
         // Delivered to a busy app, which will still act on it: switching again would undo it.

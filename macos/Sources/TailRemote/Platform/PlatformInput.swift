@@ -125,8 +125,9 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     private let stylus: PlatformStylusState
     let postEvent: (CGEvent) -> Void
     var isSecureEventInputEnabled: () -> Bool = { IsSecureEventInputEnabled() }
-    var forwardPrivilegedInput: (String, CGDirectDisplayID, Data, (() -> Void)?) -> Bool = {
-        PrivilegedInputClient.shared.forward(sessionID: $0, display: $1, data: $2, willSend: $3)
+    lazy var forwardPrivilegedInput: (String, CGDirectDisplayID, Data, (() -> Void)?) -> Bool = { [weak self] in // Bareum
+        PrivilegedInputClient.shared.forward(sessionID: $0, display: $1, data: $2, willSend: $3, // Bareum
+                                             canSend: { self?.stopped == false }) // Bareum
     }
     var releasePrivilegedInput: (String) -> Void = {
         PrivilegedInputClient.shared.release(sessionID: $0)
@@ -140,6 +141,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         postEvent = { $0.post(tap: .cghidEventTap) }
         super.init()
         stylus.modifierFlagsProvider = { [weak self] in self?.activeModifierFlags() ?? [] }
+        stylus.canPost = { [weak self] in self?.stopped == false } // Bareum
         Self.primeKeyboardLayoutSnapshot()
         NotificationCenter.default.addObserver(self, selector: #selector(updateBounds),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -152,6 +154,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         self.postEvent = postEvent
         super.init()
         stylus.modifierFlagsProvider = { [weak self] in self?.activeModifierFlags() ?? [] }
+        stylus.canPost = { [weak self] in self?.stopped == false } // Bareum
     }
 
     @objc private func updateBounds(_ notification: Notification) {
@@ -213,10 +216,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         wheelAccX = 0
         wheelAccY = 0
         lastWheelIsPixel = nil
-        if forwardedToDaemon {
-            forwardedToDaemon = false
-            releasePrivilegedInput(sessionID)
-        }
+        releaseForwardedInput() // Bareum
     }
 
     /// The session selects the display. Coordinates are normalized within its captured image.
@@ -233,23 +233,32 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 return
             }
             if bareumForward(bytes, frame: frame) { return } // Bareum
-            guard let frame else { return } // Bareum
+            guard !stopped, let frame else { return } // Bareum
             handleBinary(frame) // Bareum
         } // Bareum
     } // Bareum
 // Bareum
     func bareumForward(_ bytes: UnsafeRawBufferPointer, frame: BinaryInputFrame?) -> Bool { // Bareum
         Self.perform { // Bareum
-            if isSecureEventInputEnabled(),
-               forwardPrivilegedInput(sessionID, display, Data(bytes), {
-                   self.stylus.leaveProximity(
-                       fallbackLocation: self.lastPointerLocation,
-                       modifierFlags: self.activeModifierFlags(),
-                       postEvent: self.postEvent
-                   )
-               }) {
-                forwardedToDaemon = true
-                if let frame, let completion = onTextFocus {
+            guard isSecureEventInputEnabled(), !stopped else { // Bareum
+                releaseForwardedInput() // Bareum
+                return false // Bareum
+            } // Bareum
+            if case .text(let text) = frame { // Bareum
+                // 보안 입력이 끊기면 아직 보내지 않은 문자부터 이어서 처리한다. // Bareum
+                for index in text.indices { // Bareum
+                    let units = String(text[index]).utf8 // Bareum
+                    let count = units.count // Bareum
+                    let data = Data([7, UInt8(truncatingIfNeeded: count), UInt8(count >> 8)] + units) // Bareum
+                    guard forwardInput(data) else { // Bareum
+                        if !stopped { postText(String(text[index...])) } // Bareum
+                        break // Bareum
+                    } // Bareum
+                } // Bareum
+                return true // Bareum
+            } // Bareum
+            if forwardInput(Data(bytes)) { // Bareum
+                if !stopped, let frame, let completion = onTextFocus { // Bareum
                     switch frame {
                     case .mouseButton(let down, _, let button, _, _, _) where !down && button == 0:
                         textFocus.request(bounds: bounds, completion: completion)
@@ -261,13 +270,27 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 }
                 return true // Bareum
             }
-            if forwardedToDaemon {
-                forwardedToDaemon = false
-                releasePrivilegedInput(sessionID)
-            }
             return false // Bareum
         }
     }
+ // Bareum
+    private func forwardInput(_ data: Data) -> Bool { // Bareum
+        guard !stopped, forwardPrivilegedInput(sessionID, display, data, { // Bareum
+            self.stylus.leaveProximity(fallbackLocation: self.lastPointerLocation, // Bareum
+                                       modifierFlags: self.activeModifierFlags(), postEvent: self.postEvent) // Bareum
+        }) else { // Bareum
+            releaseForwardedInput() // Bareum
+            return false // Bareum
+        } // Bareum
+        forwardedToDaemon = true // Bareum
+        return true // Bareum
+    } // Bareum
+ // Bareum
+    private func releaseForwardedInput() { // Bareum
+        guard forwardedToDaemon else { return } // Bareum
+        forwardedToDaemon = false // Bareum
+        releasePrivilegedInput(sessionID) // Bareum
+    } // Bareum
 
     func handleDirect(_ data: Data) {
         Self.perform {
@@ -328,6 +351,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 deltaY: deltaY
             ) else { return }
             event.flags = flags(fromBits: Int(mods))
+            guard !stopped else { return } // Bareum
             postEvent(event)
 
         case .mouseButton(let down, let mods, let buttonCode, let xRaw, let yRaw, let seq):
@@ -361,15 +385,18 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 lastClickButton = buttonCode
                 lastClickTime = now
                 lastClickPoint = point
-                if !buttonsDown.contains(buttonNumber) { buttonsDown.append(buttonNumber) }
-            } else {
-                buttonsDown.removeAll { $0 == buttonNumber }
             }
             guard let event = Self.makeMouseEvent(type: type, point: point, cgButtonNumber: buttonNumber) else { return }
             event.setIntegerValueField(.mouseEventClickState, value: lastClickCount)
             event.flags = flags(fromBits: Int(mods))
+            if down { // Bareum
+                guard !stopped else { return } // Bareum
+                if !buttonsDown.contains(buttonNumber) { buttonsDown.append(buttonNumber) } // Bareum
+            } else { // Bareum
+                buttonsDown.removeAll { $0 == buttonNumber } // Bareum
+            } // Bareum
             postEvent(event)
-            if !down, buttonNumber == 0, let completion = onTextFocus {
+            if !stopped, !down, buttonNumber == 0, let completion = onTextFocus { // Bareum
                 textFocus.request(bounds: bounds, completion: completion)
             }
 
@@ -404,6 +431,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 event.location = location
             }
             event.flags = flags(fromBits: Int(mods))
+            guard !stopped else { return } // Bareum
             postEvent(event)
 
         case .key(let down, let mods, let isRepeat, let code):
@@ -430,7 +458,6 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                     modifierFlags: activeModifierFlags(),
                     postEvent: postEvent
                 )
-                pinchLocation = location
                 postMagnify(at: location, phase: 1, amount: 0)
             case 1 where pinchLocation != nil:
                 stylus.leaveProximity(
@@ -438,7 +465,6 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                     modifierFlags: activeModifierFlags(),
                     postEvent: postEvent
                 )
-                pinchLocation = location
                 postMagnify(at: location, phase: 2, amount: Double(amount))
             case 2 where pinchLocation != nil:
                 stylus.leaveProximity(
@@ -462,7 +488,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 point: pt,
                 modifierFlags: activeModifierFlags(),
                 postEvent: postEvent
-            ), pen.phase == .up, let completion = onTextFocus {
+            ), !stopped, pen.phase == .up, let completion = onTextFocus { // Bareum
                 textFocus.request(bounds: bounds, completion: completion)
             }
         }
@@ -542,9 +568,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         }
         guard let key = Self.keyCodes[code],
               let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down) else { return }
-        if down {
-            if !keysDown.contains(key) { keysDown.append(key) }
-        } else {
+        if !down { // Bareum
             keysDown.removeAll { $0 == key }
         }
         if Self.modifierKeys.contains(key) { event.type = .flagsChanged }
@@ -553,11 +577,16 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         if let classification = Self.keyClassificationFlags[key] {
             eventFlags.formUnion(classification)
         }
-        if keysDown.contains(Self.fnKeyCode) {
+        if down, let side = Self.sideModifiers[key] { eventFlags.insert(side.device) } // Bareum
+        if keysDown.contains(Self.fnKeyCode) || (down && key == Self.fnKeyCode) { // Bareum
             eventFlags.insert(.maskSecondaryFn)
         }
         event.flags = eventFlags
         if isRepeat { event.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
+        if down { // Bareum
+            guard !stopped else { return } // Bareum
+            if !keysDown.contains(key) { keysDown.append(key) } // Bareum
+        } // Bareum
         postEvent(event)
     }
 
@@ -569,21 +598,20 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     private func postText(_ text: String) {
         let layoutMap = Self.currentKeyboardLayoutASCIIMap()
         for character in text {
-            if let stroke = Self.resolveASCIITextKeyStroke(for: character, layoutMap: layoutMap) {
-                for down in [true, false] {
-                    guard let event = CGEvent(keyboardEventSource: nil, virtualKey: stroke.keyCode, keyDown: down) else { return }
-                    event.flags = stroke.flags
-                    postEvent(event)
-                }
-            } else {
+            let stroke = Self.resolveASCIITextKeyStroke(for: character, layoutMap: layoutMap) // Bareum
+            let key = stroke?.keyCode ?? 0 // Bareum
+            guard let down = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true), // Bareum
+                  let up = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: false) else { return } // Bareum
+            down.flags = stroke?.flags ?? [] // Bareum
+            up.flags = down.flags // Bareum
+            if stroke == nil { // Bareum
                 let units = Array(String(character).utf16)
-                for down in [true, false] {
-                    guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { return }
-                    event.flags = []
-                    event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
-                    postEvent(event)
-                }
+                down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) // Bareum
+                up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) // Bareum
             }
+            guard !stopped else { return } // Bareum
+            postEvent(down) // Bareum
+            postEvent(up) // Bareum
         }
     }
 
@@ -616,6 +644,10 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
         event.setIntegerValueField(CGEventField(rawValue: 110)!, value: 8)
         event.setIntegerValueField(CGEventField(rawValue: 132)!, value: phase)
         event.setDoubleValueField(CGEventField(rawValue: 113)!, value: amount)
+        if phase != 4 { // Bareum
+            guard !stopped else { return } // Bareum
+            pinchLocation = point // Bareum
+        } // Bareum
         postEvent(event)
     }
 

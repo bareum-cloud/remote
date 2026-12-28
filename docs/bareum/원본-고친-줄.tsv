@@ -5,16 +5,19 @@ macos/Sources/TailRemote/CLI.swift	237	288	2.4.0 명령과 출력, 로컬 요청
 macos/Sources/TailRemote/DirectNetwork.swift	23	46	전용 포트와 설정 경로, 설정 잠금과 초기화, 기기 식별자 보호
 macos/Sources/TailRemote/DirectNetworkBonjour.swift	6	2	광고 차단을 테일넷 게시와 분리
 macos/Sources/TailRemote/HostController.swift	28	11	처리 직전 접속 확인, 설정 대기열의 저장 우선 처리, 메모리 갱신과 LAN 오류 분리, 로컬 조회 및 맞조작 응답 · 세션 종료 통지와 LAN 설정 오류 전달
-macos/Sources/TailRemote/HostControllerRoutes.swift	4	3	상태에 제품과 입력 기능 표시, LAN 세션 코드 확인
-macos/Sources/TailRemote/Media/MediaEngine.swift	11	2	세션 종료와 입력 해제, 초점 전달 검사, 로컬 중계 지역과 시험용 캡처 설정
-macos/Sources/TailRemote/Media/TailRTCBackend.swift	9	3	입력을 도착 순서대로 메인에 넘기고 연결 종료 때 즉시 중단
+macos/Sources/TailRemote/HostControllerRoutes.swift	16	12	상태에 제품과 입력 기능 표시, LAN 세션 코드 확인과 붙여넣기 세션 확인
+macos/Sources/TailRemote/Media/MediaEngine.swift	21	2	세션 종료와 입력 해제, 붙여넣기 세션 조회, 초점 전달 검사, 로컬 중계 지역과 시험용 캡처 설정
+macos/Sources/TailRemote/Media/TailRTCBackend.swift	19	6	입력 순서 보장, 연결 종료 때 즉시 중단, 대기 한도에서 해제 보존
 macos/Sources/TailRemote/NonModalAlert.swift	3	3	오류 알림에 공통 원격 차단과 TailRemote 확인 결과 표시
 macos/Sources/TailRemote/PeerDiscovery.swift	20	8	기기 표시와 맞조작 판정, 테일넷 전환과 차단 때 목록 초기화
-macos/Sources/TailRemote/Platform/KeyCodeMap.swift	24	7	한영 키의 즉시 전환과 Caps Lock 뒤 예약 취소, 가상 입력 소스 시험
-macos/Sources/TailRemote/Platform/PlatformDisplays.swift	29	11	가상 화면 식별값, 설정 확인과 저장 실패 시 복구
-macos/Sources/TailRemote/Platform/PlatformInput.swift	19	4	즉시 중단과 눌린 입력 해제, 보안 입력 전달과 Caps Lock 처리
+macos/Sources/TailRemote/Platform/DropTargetProbe.swift	9	3	클릭과 붙여넣기 단축키 전송 중 취소 검사
+macos/Sources/TailRemote/Platform/KeyCodeMap.swift	31	12	한영 키 전환 직전 검사와 Caps Lock 뒤 예약 취소, 가상 입력 소스 시험
+macos/Sources/TailRemote/Platform/NativeFileDrag.swift	19	18	끌기와 붙여넣기 전환 중 접속 확인 및 단추 해제
+macos/Sources/TailRemote/Platform/PlatformDisplays.swift	29	11	가상 화면 식별값, 수동 복원 전 설정 확인과 저장 실패 시 복구
+macos/Sources/TailRemote/Platform/PlatformInput.swift	95	48	문자와 포인터 입력 중 즉시 중단 및 해제, 보안 입력 전달과 Caps Lock 처리
+macos/Sources/TailRemote/Platform/PlatformStylus.swift	5	2	펜과 지우개 전환 중 새 입력 취소
 macos/Sources/TailRemote/Platform/PlatformTransfer.swift	3	3	클립보드 임시 폴더
-macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	6	5	데몬 plist와 소켓 경로, 등록 전과 접속한 쪽의 강화 런타임 확인
+macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	11	9	데몬 plist와 소켓 경로, 강화 런타임 확인과 전송 직전 취소 검사
 macos/Sources/TailRemote/Server.swift	25	18	자기 이름 확인에 쓸 테일넷 URL 읽기, 관문 공유와 로컬 및 테일넷 연결, 번역 폴더 전달, 시험 리스너를 루프백에 한정 · 서버가 실제로 확보한 LAN 포트를 화면에 전달 · 수신기 종료 시 남은 연결과 전송을 정리
 macos/Sources/TailRemote/ServerDirectAuth.swift	5	4	LAN 요청 관문과 쿠키 이름 분리
 macos/Sources/TailRemote/TSAccess.swift	13	7	전용 포트와 게시 관리, 접속 상태 조회, 앱 서명에 자원 검사 포함
@@ -43,3 +46,4 @@ macos/Tests/HostHTTPServerTests/Tailnet/LocalManagementAuthTests.swift	1	0	TailR
 macos/Tests/HostHTTPServerTests/Tailnet/TSAccessServeResilienceTests.swift	2	2	새 포트로 Serve 모형 시험
 macos/Tests/HostHTTPServerTests/UpdaterMenuTests.swift	5	2	시험 전용 업데이트 URL
 web/panels.js	7	3	접속 시도 한도와 로그인 뒤 연결 실패 구분
+web/transfer-clipboard.js	1	0	자동 붙여넣기를 시작한 세션 식별자 전달

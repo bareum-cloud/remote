@@ -281,6 +281,7 @@ export function installClipboard({
     const windowTrack = autoPaste?.windowTrack || null;
     if (autoPaste && sameSession && (!interacted || windowTrack)) {
       payload.paste = true;
+      if (typeof commitSess === 'string') payload.sessionID = commitSess; // Bareum
       payload.x = autoPaste.x;
       payload.y = autoPaste.y;
       if (autoPaste.display) payload.display = autoPaste.display;

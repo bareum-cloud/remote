@@ -357,17 +357,20 @@ extension HostController {
            let normX = JSONObject.double(payload, "x"),
            let normY = JSONObject.double(payload, "y"),
            normX.isFinite, normY.isFinite {
+            let id = payload["sessionID"] as? String // Bareum
+            let inputs = req.local ? [] : media.bareumPasteInputs(id: id, callerIP: Self.normalizeClientIP(req.clientIP), direct: req.direct) // Bareum
+            guard req.local || !inputs.isEmpty else { throw PlatformError("Session closed.", status: 404) } // Bareum
             let resolved = try transfer.resolveClipboardFiles(files)
             let displayID = (payload["display"] as? String).flatMap { displays.resolve($0) } ?? CGMainDisplayID()
-            let result = await nativeFileDrag.performDropWithFallback(
-                urls: resolved.map(\.url),
-                at: normX,
-                normY: normY,
-                displayID: displayID
-            ) { [weak self] in
-                guard let self else { return false }
-                self.transfer.writeClipboardFiles(resolved)
-                return await self.pasteAtAction(normX, normY, displayID)
+            let result = await BareumAdmission.$pasteInputs.withValue(inputs) { // Bareum
+                await nativeFileDrag.performDropWithFallback( // Bareum
+                    urls: resolved.map(\.url), at: normX, normY: normY, displayID: displayID // Bareum
+                ) { [weak self] in // Bareum
+                    guard let self, BareumAdmission.inputAllowed else { return false } // Bareum
+                    self.transfer.writeClipboardFiles(resolved) // Bareum
+                    guard BareumAdmission.inputAllowed else { return false } // Bareum
+                    return await self.pasteAtAction(normX, normY, displayID) // Bareum
+                } // Bareum
             }
             if result.pending {
                 return ["pasted": false, "dropped": false, "pending": true]

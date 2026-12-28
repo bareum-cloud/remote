@@ -64,12 +64,12 @@ final class PrivilegedInputClient: @unchecked Sendable {
         sessionID: String,
         display: CGDirectDisplayID,
         data: Data,
-        willSend: (() -> Void)? = nil
+        willSend: (() -> Void)? = nil, canSend: () -> Bool = { true } // Bareum
     ) -> Bool {
         guard let line = Self.buildForwardLine(sessionID: sessionID, display: display, data: data) else {
             return false
         }
-        return sendLine(line, willSend: willSend)
+        return sendLine(line, willSend: willSend, canSend: canSend) // Bareum
     }
 
     func release(sessionID: String) {
@@ -110,7 +110,7 @@ final class PrivilegedInputClient: @unchecked Sendable {
     private func sendLine(
         _ line: String,
         connectIfNeeded: Bool = true,
-        willSend: (() -> Void)? = nil
+        willSend: (() -> Void)? = nil, canSend: () -> Bool = { true } // Bareum
     ) -> Bool {
         return lock.withLock {
             if fd >= 0 && isSocketDisconnectedLocked() {
@@ -120,9 +120,10 @@ final class PrivilegedInputClient: @unchecked Sendable {
                 guard connectIfNeeded, connectLocked() else { return false }
             }
             willSend?()
+            guard canSend() else { return false } // Bareum
             if sendBytesLocked(line) { return true }
             closeConnectionLocked()
-            guard connectIfNeeded, connectLocked() else { return false }
+            guard connectIfNeeded, connectLocked(), canSend() else { return false } // Bareum
             guard sendBytesLocked(line) else {
                 closeConnectionLocked()
                 return false

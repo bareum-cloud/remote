@@ -222,15 +222,16 @@ final class NativeFileDrag {
             }
         }
 
-        if !hasPostEventAccess() {
-            guard !Task.isCancelled else { return (false, false, true, false) }
+        guard BareumAdmission.inputAllowed else { return (false, false, true, false) } // Bareum
+        if !hasPostEventAccess() { // Bareum
+            guard BareumAdmission.inputAllowed else { return (false, false, true, false) } // Bareum
             let pasted = await fallback()
             return (false, pasted, false, false)
         }
 
         let bounds = displayBoundsProvider(displayID)
         guard bounds.width > 0, bounds.height > 0 else {
-            guard !Task.isCancelled else { return (false, false, true, false) }
+            guard BareumAdmission.inputAllowed else { return (false, false, true, false) } // Bareum
             let pasted = await fallback()
             return (false, pasted, false, false)
         }
@@ -243,7 +244,7 @@ final class NativeFileDrag {
             primaryDisplayHeight: primaryHeight
         )
 
-        guard !Task.isCancelled else {
+        guard BareumAdmission.inputAllowed else { // Bareum
             return (false, false, true, false)
         }
 
@@ -269,7 +270,7 @@ final class NativeFileDrag {
             }
             return (false, false, false, true)
         case .rejected:
-            guard !Task.isCancelled else {
+            guard BareumAdmission.inputAllowed else { // Bareum
                 return (false, false, true, false)
             }
             let pasted = await fallback()
@@ -303,53 +304,52 @@ final class NativeFileDrag {
 
         defer {
             if mouseDownPosted && !mouseUpPosted {
-                if Task.isCancelled {
+                if Task.isCancelled, BareumAdmission.inputCurrent { // Bareum
                     postCancelKey()
                 }
-                let releasePoint = (Task.isCancelled || lastCursor == geometry.targetCG) ? geometry.startCG : lastCursor
+                let releasePoint = (!BareumAdmission.inputAllowed || lastCursor == geometry.targetCG) ? geometry.startCG : lastCursor // Bareum
                 if postMouseEvent(.leftMouseUp, releasePoint, nil) {
                     mouseUpPosted = true
                 }
             }
         }
 
-        if Task.isCancelled { return .cancelled }
+        guard BareumAdmission.inputAllowed else { return .cancelled } // Bareum
         guard postMouseEvent(.mouseMoved, geometry.startCG, nil) else {
             return .rejected
         }
         if settleBeforeDownMs > 0 {
             try? await Task.sleep(for: .milliseconds(settleBeforeDownMs))
-            if Task.isCancelled { return .cancelled }
         }
 
+        guard BareumAdmission.inputAllowed else { return .cancelled } // Bareum
         guard postMouseEvent(.leftMouseDown, geometry.startCG, nil) else {
             return .rejected
         }
         mouseDownPosted = true
 
         let started = await waitForSessionStart()
-        if Task.isCancelled { return .cancelled }
+        guard BareumAdmission.inputAllowed else { return .cancelled } // Bareum
         guard started else {
             return .rejected
         }
 
         for step in geometry.dragStepsCG {
-            if Task.isCancelled { return .cancelled }
+            guard BareumAdmission.inputAllowed else { return .cancelled } // Bareum
             let prev = lastCursor
             lastCursor = step
             _ = postMouseEvent(.leftMouseDragged, step, prev)
             if stepDelayMs > 0 {
                 try? await Task.sleep(for: .milliseconds(stepDelayMs))
-                if Task.isCancelled { return .cancelled }
+                guard BareumAdmission.inputAllowed else { return .cancelled } // Bareum
             }
         }
 
         if hoverBeforeUpMs > 0 {
             try? await Task.sleep(for: .milliseconds(hoverBeforeUpMs))
-            if Task.isCancelled { return .cancelled }
         }
 
-        if Task.isCancelled { return .cancelled }
+        guard BareumAdmission.inputAllowed else { return .cancelled } // Bareum
         lastCursor = geometry.targetCG
         if postMouseEvent(.leftMouseUp, geometry.targetCG, nil) {
             mouseUpPosted = true
@@ -440,7 +440,8 @@ final class NativeFileDrag {
                     event.setIntegerValueField(.mouseEventDeltaX, value: Int64((point.x - prev.x).rounded()))
                     event.setIntegerValueField(.mouseEventDeltaY, value: Int64((point.y - prev.y).rounded()))
                 }
-                event.post(tap: .cghidEventTap)
+                guard type == .leftMouseUp || BareumAdmission.inputAllowed else { return false } // Bareum
+                event.post(tap: .cghidEventTap) // Bareum
                 return true
             }
             if type == .leftMouseUp {
@@ -453,10 +454,10 @@ final class NativeFileDrag {
 
         let postCancelKey: () -> Void = {
             let escKey = CGKeyCode(kVK_Escape)
-            if let escDown = CGEvent(keyboardEventSource: source, virtualKey: escKey, keyDown: true) {
+            if let escDown = CGEvent(keyboardEventSource: source, virtualKey: escKey, keyDown: true), // Bareum
+               let escUp = CGEvent(keyboardEventSource: source, virtualKey: escKey, keyDown: false), // Bareum
+               BareumAdmission.inputCurrent { // Bareum
                 escDown.post(tap: .cghidEventTap)
-            }
-            if let escUp = CGEvent(keyboardEventSource: source, virtualKey: escKey, keyDown: false) {
                 escUp.post(tap: .cghidEventTap)
             }
         }

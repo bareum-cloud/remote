@@ -92,6 +92,11 @@ struct BareumLogin {
 enum BareumAdmission {
     @TaskLocal static var isCurrent: (@Sendable () -> Bool)?
 
+    @TaskLocal static var pasteInputs: [PlatformInputSession] = []
+
+    static var inputCurrent: Bool { isCurrent?() != false && !pasteInputs.contains { $0.stopped } }
+    static var inputAllowed: Bool { !Task.isCancelled && inputCurrent }
+
     static func check() throws {
         guard isCurrent?() != false else {
             throw PlatformError("Access settings changed. Sign in again.", status: 401)

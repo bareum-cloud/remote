@@ -491,7 +491,7 @@ final class PlatformDisplays {
     }
 
     func restoreMode(_ id: CGDirectDisplayID, onlyIfUnchanged: Bool = false) async throws {
-        if onlyIfUnchanged { try BareumSettings.requireWritable(file) } // Bareum
+        try BareumSettings.requireWritable(file) // Bareum
         let key = stableID(id)
         guard let current = currentMode(for: id) else {
             throw PlatformError("This display is unavailable.", status: 404)

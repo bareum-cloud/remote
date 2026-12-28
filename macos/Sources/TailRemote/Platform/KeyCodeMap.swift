@@ -88,7 +88,7 @@ extension PlatformInputSession {
         }
     }
 
-    private static func selectInputSourceOnMain(id targetID: String) {
+    private func selectInputSourceOnMain(id targetID: String) { // Bareum
         let filter: [CFString: Any] = [
             kTISPropertyInputSourceID: targetID as CFString,
             kTISPropertyInputSourceCategory: kTISCategoryKeyboardInputSource as Any,
@@ -96,7 +96,7 @@ extension PlatformInputSession {
             kTISPropertyInputSourceIsEnabled: kCFBooleanTrue as Any,
         ]
         guard let list = TISCreateInputSourceList(filter as CFDictionary, false)?.takeRetainedValue() as? [TISInputSource],
-              let source = list.first else { return }
+              let source = list.first, !stopped else { return } // Bareum
         _ = TISSelectInputSource(source)
     }
 
@@ -268,7 +268,7 @@ extension PlatformInputSession {
                     _ = Self.refreshKeyboardLayoutASCIIMapOnMain()
                     return
                 }
-                (select ?? Self.selectInputSourceOnMain)(targetID) // Bareum
+                if let select { select(targetID) } else { self.selectInputSourceOnMain(id: targetID) } // Bareum
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(60)) {
                     let stillPending: Bool = Self.layoutCacheLock.withLock {
                         guard Self.hangulFallbackGen == gen else { return false }
@@ -286,8 +286,10 @@ extension PlatformInputSession {
                let upEvent = CGEvent(keyboardEventSource: nil, virtualKey: shortcut.keyCode, keyDown: false) {
                 downEvent.flags = eventFlags
                 upEvent.flags = eventFlags
-                postEvent(downEvent)
-                postEvent(upEvent)
+                if !stopped { // Bareum
+                    postEvent(downEvent) // Bareum
+                    postEvent(upEvent) // Bareum
+                } // Bareum
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(60)) { [weak self] in
                 let stillPending: Bool = Self.layoutCacheLock.withLock {
@@ -298,8 +300,8 @@ extension PlatformInputSession {
                 guard stillPending else { return }
                 if let self, !self.stopped {
                     let nowID = (TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()).map(Self.inputSourceID) ?? ""
-                    if nowID != fallbackID {
-                        (select ?? Self.selectInputSourceOnMain)(fallbackID) // Bareum
+                    if nowID != fallbackID, !self.stopped { // Bareum
+                        if let select { select(fallbackID) } else { self.selectInputSourceOnMain(id: fallbackID) } // Bareum
                     }
                 }
                 _ = Self.refreshKeyboardLayoutASCIIMapOnMain()

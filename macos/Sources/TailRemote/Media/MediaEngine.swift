@@ -672,3 +672,13 @@ private final class ActiveSession {
         }
     }
 }
+ // Bareum
+extension MediaEngine { // Bareum
+    func bareumPasteInputs(id: String?, callerIP: String?, direct: Bool) -> [PlatformInputSession] { // Bareum
+        sessions.compactMap { key, session in // Bareum
+            guard id == nil || id == key, // Bareum
+                  sessionAccess(sessionID: key, callerIP: callerIP, direct: direct) == .allowed else { return nil } // Bareum
+            return session.transport.inputSession // Bareum
+        } // Bareum
+    } // Bareum
+} // Bareum
