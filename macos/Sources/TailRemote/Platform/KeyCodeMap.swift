@@ -180,6 +180,14 @@ extension PlatformInputSession {
         return flags
     }
 
+    @MainActor static func bareumCapsChanged() { // Bareum
+        layoutCacheLock.withLock { // Bareum
+            hangulFallbackGen &+= 1 // Bareum
+            pendingHangulTargetID = nil // Bareum
+        } // Bareum
+        primeKeyboardLayoutSnapshot() // Bareum
+    } // Bareum
+
     func toggleKoreanInputSource() {
         guard !stopped else { return }
         let hasSnapshot = Self.layoutCacheLock.withLock { Self.cachedCurrentInputSourceID != nil }
@@ -201,14 +209,22 @@ extension PlatformInputSession {
         executeHangulToggleFromCache()
     }
 
-    private func executeHangulToggleFromCache() {
+    #if !TAILREMOTE_RELEASE_APP // Bareum
+    @MainActor func bareumSimulateLayout(count: Int, shortcut: Bool, select: @escaping @Sendable (String) -> Void) { // Bareum
+        let sources = ["en", "ko", "other"].prefix(count).map { InputSourceInfo(id: $0, isASCIICapable: $0 == "en", isKorean: $0 == "ko") } // Bareum
+        executeHangulToggleFromCache(layout: sources, shortcutEnabled: shortcut, select: select) // Bareum
+    } // Bareum
+    #endif // Bareum
+// Bareum
+    private func executeHangulToggleFromCache(layout: [InputSourceInfo]? = nil, shortcutEnabled: Bool = false, // Bareum
+                                              select: (@Sendable (String) -> Void)? = nil) { // Bareum
         guard !stopped else { return }
         let hotKeys = UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys")
-        let shortcut = Self.parseInputSourceShortcut(from: hotKeys)
+        let shortcut = layout == nil ? Self.parseInputSourceShortcut(from: hotKeys) : (shortcutEnabled ? Self.parseInputSourceShortcut(from: nil) : nil) // Bareum
         let (gen, plan): (UInt64, HangulTogglePlan) = Self.layoutCacheLock.withLock {
             let resolved = Self.resolveHangulTogglePlan(
-                sources: Self.cachedInputSources,
-                currentSourceID: Self.cachedCurrentInputSourceID ?? "",
+                sources: layout ?? Self.cachedInputSources, // Bareum
+                currentSourceID: layout?.first?.id ?? Self.cachedCurrentInputSourceID ?? "", // Bareum
                 preferredKoreanSourceID: Self.lastKoreanInputSourceID,
                 preferredASCIISourceID: Self.lastASCIIInputSourceID,
                 shortcut: shortcut
@@ -240,7 +256,7 @@ extension PlatformInputSession {
         case .none:
             return
         case .selectSource(let targetID):
-            DispatchQueue.main.async { [weak self] in
+            let applySelection: @Sendable () -> Void = { [weak self] in // Bareum
                 let isCurrentGen = Self.layoutCacheLock.withLock { Self.hangulFallbackGen == gen }
                 guard isCurrentGen else { return }
                 guard let self, !self.stopped else {
@@ -252,7 +268,7 @@ extension PlatformInputSession {
                     _ = Self.refreshKeyboardLayoutASCIIMapOnMain()
                     return
                 }
-                Self.selectInputSourceOnMain(id: targetID)
+                (select ?? Self.selectInputSourceOnMain)(targetID) // Bareum
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(60)) {
                     let stillPending: Bool = Self.layoutCacheLock.withLock {
                         guard Self.hangulFallbackGen == gen else { return false }
@@ -263,6 +279,7 @@ extension PlatformInputSession {
                     _ = Self.refreshKeyboardLayoutASCIIMapOnMain()
                 }
             }
+            if Thread.isMainThread { applySelection() } else { DispatchQueue.main.async(execute: applySelection) } // Bareum
         case .postShortcut(let shortcut, let fallbackID):
             let eventFlags = Self.shortcutEventFlags(for: shortcut)
             if let downEvent = CGEvent(keyboardEventSource: nil, virtualKey: shortcut.keyCode, keyDown: true),
@@ -282,7 +299,7 @@ extension PlatformInputSession {
                 if let self, !self.stopped {
                     let nowID = (TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()).map(Self.inputSourceID) ?? ""
                     if nowID != fallbackID {
-                        Self.selectInputSourceOnMain(id: fallbackID)
+                        (select ?? Self.selectInputSourceOnMain)(fallbackID) // Bareum
                     }
                 }
                 _ = Self.refreshKeyboardLayoutASCIIMapOnMain()

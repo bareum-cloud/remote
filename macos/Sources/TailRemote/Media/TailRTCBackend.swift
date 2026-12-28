@@ -179,6 +179,7 @@ final class TailRTCSession: @unchecked Sendable {
             guard let userData else { return }
             let box = Unmanaged<TailRTCCallbackBox>.fromOpaque(userData).takeUnretainedValue()
             guard let session = box.session else { return }
+            session.inputSession?.stop() // Bareum
             Task { @MainActor in
                 session.handleDisconnectedFromC()
             }
@@ -218,9 +219,13 @@ final class TailRTCSession: @unchecked Sendable {
             let box = Unmanaged<TailRTCCallbackBox>.fromOpaque(userData).takeUnretainedValue()
             guard let session = box.session else { return }
             if let dataPtr, len > 0, dataPtr.pointee >= 0x01, dataPtr.pointee <= 0x09 {
-                if let input = session.inputSession {
-                    input.handle(UnsafeRawBufferPointer(start: dataPtr, count: len))
-                }
+                guard let input = session.inputSession, session.reserveInboundDCBudget(bytes: len) else { return } // Bareum
+                let data = Data(bytes: dataPtr, count: len) // Bareum
+                DispatchQueue.main.async { // Bareum
+                    input.bareumDeliver(data, closed: { session.closed || session.inputSession !== input }, finished: { // Bareum
+                        session.releaseInboundDCBudget(bytes: len) // Bareum
+                    }) // Bareum
+                } // Bareum
                 session.stateLock.withLock { $0.lastInputActivityNs = DispatchTime.now().uptimeNanoseconds }
                 return
             }
@@ -364,6 +369,7 @@ final class TailRTCSession: @unchecked Sendable {
         guard !closed else { return }
         livenessTask?.cancel()
         livenessTask = nil
+        inputSession?.stop() // Bareum
         connected = false
         pendingConnectedCallback = false
         onDisconnected?()

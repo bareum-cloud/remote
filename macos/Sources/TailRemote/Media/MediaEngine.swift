@@ -396,7 +396,7 @@ final class MediaEngine {
         }
     }
 
-    func bareumKick(_ id: String) { sessions[id]?.sendMessage("session-replaced"); close(sessionID: id) } // Bareum
+    func bareumKick(_ id: String) { sessions[id]?.sendMessage("session-replaced"); close(sessionID: id); PlatformInputSession.perform {} } // Bareum
     func close(sessionID: String) {
         let removed = sessions.removeValue(forKey: sessionID)
         removed?.shutdown()
@@ -446,6 +446,7 @@ private final class ActiveSession {
     }
 
     func setDisplay(_ newDisplayID: CGDirectDisplayID) {
+        if displayID != newDisplayID { controls.bareumKeys = BareumInput() } // Bareum
         displayID = newDisplayID
         controls.setDisplay(newDisplayID)
     }
@@ -604,7 +605,7 @@ private final class ActiveSession {
         }
         controls.onTextFocus = { [weak self] frame in
             Task { @MainActor [weak self] in
-                guard let self, !self.closed, self.connected else { return }
+                guard let self, !self.closed, !self.controls.stopped, self.connected else { return } // Bareum
                 self.sendBinary(frame)
             }
         }

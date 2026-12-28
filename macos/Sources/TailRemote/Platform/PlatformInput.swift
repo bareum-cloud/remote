@@ -98,6 +98,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     }
     var onTextFocus: (@Sendable (Data) -> Void)?
     private let textFocus = TextFocusProbe()
+    @MainActor lazy var bareumKeys = BareumInput() // Bareum
     private let stopLock = NSLock()
     private var _stopped = false
     var stopped: Bool {
@@ -155,6 +156,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
 
     @objc private func updateBounds(_ notification: Notification) {
         Self.queue.async { [self] in
+            guard !stopped else { return } // Bareum
             textFocus.cancel()
             bounds = CGDisplayBounds(display)
         }
@@ -171,9 +173,14 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     }
 
     func stop() {
+        guard stopLock.withLock({ () -> Bool in // Bareum
+            guard !_stopped else { return false } // Bareum
+            _stopped = true // Bareum
+            return true // Bareum
+        }) else { return } // Bareum
+        textFocus.cancel() // Bareum
         Self.queue.async { [self] in
             textFocus.cancel()
-            stopped = true
             releaseHeldOnQueue()
         }
     }
@@ -225,6 +232,14 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                 handleBinary(frame)
                 return
             }
+            if bareumForward(bytes, frame: frame) { return } // Bareum
+            guard let frame else { return } // Bareum
+            handleBinary(frame) // Bareum
+        } // Bareum
+    } // Bareum
+// Bareum
+    func bareumForward(_ bytes: UnsafeRawBufferPointer, frame: BinaryInputFrame?) -> Bool { // Bareum
+        Self.perform { // Bareum
             if isSecureEventInputEnabled(),
                forwardPrivilegedInput(sessionID, display, Data(bytes), {
                    self.stylus.leaveProximity(
@@ -244,14 +259,13 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
                         break
                     }
                 }
-                return
+                return true // Bareum
             }
             if forwardedToDaemon {
                 forwardedToDaemon = false
                 releasePrivilegedInput(sessionID)
             }
-            guard let frame else { return }
-            handleBinary(frame)
+            return false // Bareum
         }
     }
 
@@ -519,6 +533,7 @@ final class PlatformInputSession: NSObject, @unchecked Sendable {
     }
 
     private func postKey(code: String, down: Bool, modifiers: Int, isRepeat: Bool) {
+        if code == "CapsLock", getuid() == 0 { return } // Bareum
         if code == "HangulMode" {
             if down && !isRepeat {
                 toggleKoreanInputSource()
