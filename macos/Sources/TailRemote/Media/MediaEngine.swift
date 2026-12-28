@@ -8,6 +8,7 @@ struct MediaTransportOfferOptions {
     var maxBitrateMbps: Int? = nil
     var codec: String? = nil
     var preferredCodec: String? = nil
+    var hdr: Bool = false
     var hevcLevel: Int? = nil
     var audio: Bool = false
     var hostIPs: [String]
@@ -220,7 +221,7 @@ final class MediaEngine {
     }
 
     func answer(sdp: String, displayID: CGDirectDisplayID, fps: Int, maxBitrateMbps: Int? = nil, showCursor: Bool = false, codec: String?,
-                preferredCodec: String? = nil, hevcLevel: Int? = nil, maxCaptureSize: (width: Int, height: Int)? = nil, audio: Bool, hostIPs: [String], viewer: TSAccess.Node?, direct: Bool = false, ownerClientIP: String? = nil, switchDirection: Bool, clientID: String? = nil, trace: Bool = false) async throws -> (sessionID: String, sdp: String) {
+                preferredCodec: String? = nil, hdr: Bool = false, hevcLevel: Int? = nil, maxCaptureSize: (width: Int, height: Int)? = nil, audio: Bool, hostIPs: [String], viewer: TSAccess.Node?, direct: Bool = false, ownerClientIP: String? = nil, switchDirection: Bool, clientID: String? = nil, trace: Bool = false) async throws -> (sessionID: String, sdp: String) {
         let id = UUID().uuidString
         let transport = try backend.makeSession()
         let capture = MediaCapture(transport: transport)
@@ -269,6 +270,7 @@ final class MediaEngine {
                 maxBitrateMbps: maxBitrateMbps,
                 codec: codec,
                 preferredCodec: preferredCodec,
+                hdr: hdr && MediaColor.supportsHDR(displayID),
                 hevcLevel: hevcLevel,
                 audio: audio,
                 hostIPs: hostIPs,
@@ -292,9 +294,10 @@ final class MediaEngine {
         }
     }
 
-    func updateStream(sessionID: String, maxBitrateMbps: Int?, updateBitrate: Bool, fps: Int?, showCursor: Bool? = nil) async throws -> Bool {
+    func updateStream(sessionID: String, maxBitrateMbps: Int?, updateBitrate: Bool, fps: Int?, showCursor: Bool? = nil,
+                      updateMaxSize: Bool = false, maxSize: (width: Int, height: Int)? = nil) async throws -> Bool {
         guard let session = sessions[sessionID] else { return false }
-        if fps != nil || showCursor != nil {
+        if fps != nil || showCursor != nil || updateMaxSize {
             return try await session.serializedSwitch { [weak self] in
                 guard let self, self.sessions[sessionID] === session else { return false }
                 guard session.transport.updateStream(maxBitrateMbps: maxBitrateMbps, updateBitrate: updateBitrate, fps: fps) else {
@@ -302,7 +305,7 @@ final class MediaEngine {
                 }
                 try await session.waitUntilPrepared()
                 guard self.sessions[sessionID] === session else { return false }
-                try await session.capture.update(fps: fps, showCursor: showCursor)
+                try await session.capture.update(fps: fps, showCursor: showCursor, updateMaxSize: updateMaxSize, maxSize: maxSize)
                 return true
             }
         }
@@ -599,11 +602,16 @@ private final class ActiveSession {
         transport.onDisconnected = { [weak self] in
             self?.didFinish?()
         }
+        controls.onTextFocus = { [weak self] frame in
+            Task { @MainActor [weak self] in
+                guard let self, !self.closed, self.connected else { return }
+                self.sendBinary(frame)
+            }
+        }
+        transport.inputSession = controls
         transport.onDataChannelMessage = { [weak self] data in
             guard let self, !self.closed else { return }
-            if let first = data.first, first >= 0x01 && first <= 0x08 {
-                self.controls.handle(data)
-            } else if data == Self.pictureReady {
+            if data == Self.pictureReady {
                 self.capture.viewerHasPicture()
             } else if data == Self.requestKeyframe {
                 self.capture.requestKeyframe()
@@ -629,7 +637,6 @@ private final class ActiveSession {
         prepareTask = nil
         cursorTask?.cancel()
         cursorTask = nil
-        controls.releaseHeld()
         capture.stop()
         transport.close()
         let stream = capture.detachStream()
@@ -650,6 +657,7 @@ private final class ActiveSession {
 
     private func startCursorPolling() {
         guard cursorTask == nil else { return }
+        MediaEngine.resetCursorShapeCache()
         cursorTask = Task { @MainActor [weak self] in
             while let self, !Task.isCancelled, !self.closed {
                 let shape = MediaEngine.currentCursorShape()

@@ -1,7 +1,6 @@
 import AppKit
 import Carbon
 import Network
-import ServiceManagement
 
 @main
 @MainActor
@@ -17,6 +16,7 @@ enum TailRemoteApp {
         if CommandLine.arguments.count == 1 {
             TailRemoteCLI.activateExistingIfRunning()
         }
+        PlatformStatusCache.shared.invalidate()
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
@@ -85,8 +85,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         bareumMenus.install(nil) // Bareum
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
         let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
+        let serverPort: UInt16 = uiTestMode ? 0 : TSAccess.localPort
+        let localKeyURL: URL? = uiTestMode ? nil : LocalKeyStore.defaultURL
         #else
-        let uiTestMode = false
+        let serverPort: UInt16 = TSAccess.localPort
+        let localKeyURL: URL? = LocalKeyStore.defaultURL
         #endif
         let headlessLaunch = CommandLine.arguments.contains("--headless")
         let loginLaunch = headlessLaunch || NSAppleEventManager.shared().currentAppleEvent?
@@ -106,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let transfer = host.transfer
         server = HostHTTPServer(
             webRoot: resources,
-            port: uiTestMode ? 0 : TSAccess.localPort,
+            port: serverPort,
             handler: { [host] request in
                 await host.handle(request)
             },
@@ -128,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return (entry.url, entry.name)
                 }
             },
-            localKeyURL: uiTestMode ? nil : LocalKeyStore.defaultURL
+            localKeyURL: localKeyURL
         )
         host.bareumLANListener = server.bareumLANListener // Bareum
         if !uiTestMode { // Bareum
@@ -158,10 +161,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 NSLog("TailRemote HTTP: %@", error.localizedDescription)
             }
         }
-        if !loginLaunch { showMainWindow(refreshPeers: false) }
+        let presentation = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let status = await PlatformStatusCache.shared.snapshot()
+            if !loginLaunch { self.showMainWindow(refreshPeers: false, initialStatus: status) }
+        }
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
         if uiTestMode {
             Task { @MainActor [weak self] in
+                await presentation.value
                 guard let self else { return }
                 do { try await self.server.waitUntilListening() }
                 catch {
@@ -178,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         #endif
         Task { [weak self] in
+            await presentation.value
             guard let self else { return }
             do {
                 guard try await self.host.bareumAccess?.start(self.server) == true else { return } // Bareum
@@ -241,13 +250,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-        let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
-        #else
-        let uiTestMode = false
-        #endif
-        if !uiTestMode, let server {
+        if !UITestHarness.isEnabled(CommandLine.arguments), let server {
             LocalKeyStore.remove(at: LocalKeyStore.defaultURL, matching: server.localKey)
         }
+        #else
+        if let server {
+            LocalKeyStore.remove(at: LocalKeyStore.defaultURL, matching: server.localKey)
+        }
+        #endif
         BareumStatusMonitor.shared.stop() // Bareum
         tailnetRecovery.stop()
         host.bareumAccess?.quit() // Bareum
@@ -394,7 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(withTitle: updateTitle, action: #selector(checkForUpdates), keyEquivalent: "").target = self
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: AppLanguage.t("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: AppLanguage.t("menu.trayQuit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     @objc private func checkForUpdates() {
@@ -679,11 +689,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         showMainWindow(refreshPeers: true)
     }
 
-    func showMainWindow(refreshPeers: Bool) {
+    func showMainWindow(refreshPeers: Bool, initialStatus: PlatformStatusCache.Snapshot? = nil) {
         if mainWindow == nil {
             let model = HubViewModel(
                 host: host,
                 updater: updater,
+                initialStatus: initialStatus,
                 onSyncTailnet: { [weak self] done in
                     Task {
                         await self?.syncTailnetStatus()

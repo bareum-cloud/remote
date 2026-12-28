@@ -93,6 +93,12 @@ extension UITestHarness {
         default: XCTAssertEqual(chrome.bar.sessions.title, "")
         }
         XCTAssertEqual(chrome.lanWarning.isHidden, !lan)
+        if scene == .lan {
+            XCTAssertEqual(state.bareumLANPort, BareumIdentity.lanPort)
+            XCTAssertNotNil(state.directShareURL)
+            XCTAssertFalse(status.remoteBlocked)
+            XCTAssertFalse(chrome.access.view.isHidden)
+        }
         if scene == .starting {
             XCTAssertFalse(chrome.notice.view.isHidden)
             XCTAssertTrue(chrome.notice.button.isHidden)

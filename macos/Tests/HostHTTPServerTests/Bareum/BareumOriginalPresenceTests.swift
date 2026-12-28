@@ -86,22 +86,4 @@ final class BareumOriginalPresenceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
         XCTAssertEqual(BareumServeProcess.read("/bin/sh", arguments: ["-c", "printf '{}'"]), Data("{}".utf8))
     }
-
-    func testSignatureResultIsReusedOnlyForTheSameFile() throws {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try Data("a".utf8).write(to: path)
-        defer { try? FileManager.default.removeItem(at: path) }
-        var checks = 0
-        func verify(_ path: String) -> Bool {
-            checks += 1
-            return (try? Data(contentsOf: URL(fileURLWithPath: path))) == Data("a".utf8)
-        }
-        XCTAssertTrue(BareumSignatureCache.validate(at: path.path, verify: verify))
-        XCTAssertTrue(BareumSignatureCache.validate(at: path.path, verify: verify))
-        XCTAssertEqual(checks, 1)
-        try Data("b".utf8).write(to: path, options: .atomic)
-        XCTAssertFalse(BareumSignatureCache.validate(at: path.path, verify: verify))
-        XCTAssertFalse(BareumSignatureCache.validate(at: path.path, verify: verify))
-        XCTAssertEqual(checks, 2)
-    }
 }

@@ -46,6 +46,7 @@ jobs:
       - name: Script tests
         run: |
           python3 macos/Tests/Bareum/test_bareum_scripts.py
+          python3 macos/Tests/Bareum/test_bareum_merge.py
           python3 -m unittest -v tests/macos/test_release_contract.py
           python3 scripts/test-bareum-package.py
       - name: Build and verify the macOS bundle
