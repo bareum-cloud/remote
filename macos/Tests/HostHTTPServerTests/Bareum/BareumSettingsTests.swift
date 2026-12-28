@@ -186,6 +186,46 @@ final class BareumSettingsTests: XCTestCase {
         XCTAssertTrue(last.accepts(next.cookie()), "LAN 값만 바뀌면 번호는 그대로다")
     }
 
+    func testTurningTailnetBackOnRequiresCodeAcrossRestartAndOfflineCLI() async throws {
+        let first = Launch(url)
+        try await first.access.bootstrap()
+        first.access.tailnetConnected(home)
+        try first.access.setRequired(false)
+        let before = first.gate.credentials.generation
+        try first.access.setTailnetEnabled(false)
+        XCTAssertNil(first.gate.credentials.openTailnet)
+        XCTAssertEqual(first.gate.credentials.generation, before + 1)
+        XCTAssertThrowsError(try first.access.setRequired(false))
+
+        var cli = TailRemoteCLI()
+        cli.isRunning = { false }
+        cli.request = { _, _, _, _ in .notRunning }
+        cli.loadDirect = { [url] in SettingsStore.loadDirectNetwork(from: url, tailscaleInstalled: { false }) }
+        cli.saveDirect = { [url] in try SettingsStore.saveDirectNetwork($0, to: url) }
+        cli.emit = { _, _ in }
+        for action in ["off", "on"] {
+            XCTAssertEqual(cli.execute(["direct", action]), 0)
+            let saved = Launch(url)
+            XCTAssertEqual(saved.host.directConfig.enabled, action == "on")
+            try await saved.access.bootstrap()
+            XCTAssertFalse(saved.gate.credentials.tailnetEnabled)
+            XCTAssertNil(saved.gate.credentials.openTailnet)
+        }
+        for legacy in [false, true] {
+            try SettingsStore.update(at: url) { root in
+                root["bareumTailnetOff"] = true
+                if legacy { root["bareumOpenTailnet"] = "home.example" }
+            }
+            let next = Launch(url)
+            try await next.access.bootstrap()
+            try next.access.setTailnetEnabled(true)
+            next.access.tailnetConnected(home)
+            XCTAssertTrue(next.gate.required)
+            XCTAssertFalse(next.openWithoutCode)
+            XCTAssertNil(BareumSettings.credentials(in: BareumSettings.read(url)).openTailnet)
+        }
+    }
+
     func testOpenAccessIsTiedToOneTailnetAndPersists() async throws {
         let first = Launch(url)
         try await first.access.bootstrap()

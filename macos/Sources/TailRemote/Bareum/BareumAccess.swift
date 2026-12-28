@@ -171,6 +171,7 @@ final class BareumAccess {
 
     func setRequired(_ enabled: Bool) throws {
         guard gate.ready else { throw PlatformError("Host unavailable.", status: 500) }
+        guard enabled || credentials.tailnetEnabled else { throw BareumAccessError.noTailnet }
         guard let next = enabled ? credentials.requiringCode() : credentials.openingConnectedTailnet() else {
             throw BareumAccessError.noTailnet
         }
@@ -180,7 +181,8 @@ final class BareumAccess {
 
     func setTailnetEnabled(_ enabled: Bool) throws {
         guard gate.ready else { throw PlatformError("Host unavailable.", status: 500) }
-        var next = credentials
+        // 접속을 끄거나 예전 설정에서 다시 켤 때 코드 면제와 이전 연결을 함께 버린다.
+        var next = enabled && credentials.tailnetEnabled ? credentials : credentials.requiringCode().connected(to: nil)
         next.tailnetEnabled = enabled
         try save(next)
         refresh()
