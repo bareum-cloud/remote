@@ -244,6 +244,11 @@ actor TailHTTPServer {
         }
     }
     private func finished(_ id: UUID) { connections[id] = nil; transfers[id] = nil }
+    #if !TAILREMOTE_RELEASE_APP // Bareum
+    func failListenerForTesting() { // Bareum
+        changed(.failed(NWError.posix(.EIO))) // Bareum
+    } // Bareum
+    #endif // Bareum
     func stop() async {
         stopping = true
         if let listener {

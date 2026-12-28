@@ -89,7 +89,7 @@ actor HostHTTPServer {
     nonisolated let bareum = BareumGateState() // Bareum
     private let listener: TailHTTPServer
     private let pacer: HTTPTransferPacer
-    private var directListener: TailHTTPServer?
+    private(set) var directListener: TailHTTPServer? // Bareum
     private var directTask: Task<Void, Never>?
     private let directAdvertiser = DirectNetworkAdvertiser()
     var directConfig = DirectNetworkConfig()
@@ -254,7 +254,7 @@ actor HostHTTPServer {
             catch {
                 NSLog("TailRemote Direct HTTP: %@", error.localizedDescription)
             }
-            self.directListenerEnded(newServer) // Bareum
+            await self.directListenerEnded(newServer) // Bareum
         }
         let boundPort: UInt16 // Bareum
         do {
@@ -288,12 +288,13 @@ actor HostHTTPServer {
         oldTask?.cancel()
     }
 
-    private func directListenerEnded(_ listener: TailHTTPServer) { // Bareum
+    private func directListenerEnded(_ listener: TailHTTPServer) async { // Bareum
         guard directListener === listener else { return } // Bareum
         bareumLANListener.setPort(nil) // Bareum
         directListener = nil // Bareum
         directTask = nil // Bareum
         syncAdvertiser() // Bareum
+        await listener.stop() // Bareum
     } // Bareum
     // Bareum
     private func stopDirect() async {
