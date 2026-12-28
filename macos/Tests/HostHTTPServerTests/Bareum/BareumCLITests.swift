@@ -417,6 +417,36 @@ final class BareumCLITests: XCTestCase {
         }
     }
 
+    func testCommandOutputStaysAt240() throws {
+        XCTAssertFalse(TailRemoteCLI.shouldHandle(["bareum-remote", "--version"]))
+        for running in [true, false] {
+            for installed in [true, false] {
+                try prepare()
+                errors.removeAll()
+                output.removeAll()
+                let missing = TSAccess.AccessError.notInstalled.localizedDescription
+                let old = "Connect Tailscale to continue."
+                var body: [String: Any] = ["localSettings": true, "screenRecording": true, "accessibility": true,
+                                            "displays": [["name": "Panel", "hdr": true]],
+                                            "sessions": [["networkPath": "peer-relay", "bareumRelay": "icn"]]]
+                if installed { body["url"] = address } else { body["networkError"] = missing }
+                cli.discoverPeers = { ([], installed ? nil : missing) }
+                details = running ? .response(200, try JSONSerialization.data(withJSONObject: body)) : .notRunning
+                cli.isRunning = { running }
+                XCTAssertEqual(cli.execute(["status"]), running ? 0 : 1)
+                let lines = running ? output : errors
+                XCTAssertTrue(lines.contains(installed ? "Peers:    none" : "Peers:    unavailable (" + old + ")"))
+                XCTAssertFalse(lines.contains { $0.contains("HDR") || $0.contains("peer-relay") || $0.contains(missing) })
+                if running {
+                    XCTAssertTrue(lines.contains("  - relay:icn"))
+                    XCTAssertTrue(lines.contains("  - Panel"))
+                    XCTAssertEqual(cli.execute(["url"]), installed ? 0 : 1)
+                    if !installed { XCTAssertEqual(errors, ["Error: " + old]) }
+                }
+            }
+        }
+    }
+
     func testStatusAndURLKeepErrorDetailsWithoutAKnownCode() throws {
         try prepare()
         let body: [String: Any] = ["localSettings": true, "networkError": "Port in use",

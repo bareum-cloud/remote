@@ -206,7 +206,7 @@ struct TailRemoteCLI { // Bareum
                 if let os = node?.OS, !os.isEmpty { appendMeta(&meta, os) }
                 appendMeta(&meta, peer.available ? "online" : "offline")
                 if peer.available {
-                    let path = peer.networkPath ?? ""
+                    let path = BareumCLI.legacyPath(peer.networkPath, relay: node?.Active == true ? node?.Relay : nil) ?? "" // Bareum
                     let ms = peer.latencyMs.map { String($0) + "ms" } ?? ""
                     if !path.isEmpty && !ms.isEmpty {
                         appendMeta(&meta, path + " " + ms)
@@ -542,7 +542,7 @@ struct TailRemoteCLI { // Bareum
     @inline(never)
     private func emitPeers(stream: UnsafeMutablePointer<FILE>, sharing: BareumCLI.Sharing?) { // Bareum
         let peers = discoverPeers?() ?? discoverPeerLines() // Bareum
-        if let error = peers.error, !error.isEmpty {
+        if let error = peers.error.map(BareumCLI.legacyError), !error.isEmpty { // Bareum
             let detail = (sharing.map { $0.publicError(error) } ?? BareumCLI.publicError(error)).map { " (" + $0 + ")" } ?? "" // Bareum
             writeLine("Peers:    unavailable" + detail, stream) // Bareum
         } else if peers.lines.isEmpty {
@@ -675,7 +675,7 @@ struct TailRemoteCLI { // Bareum
         guard case .response(let code, let data) = request("GET", "/api/status", nil, 5), // Bareum
               code == 200 else { return nil }
         guard let status = parseJSON(data), boolVal(status, "localSettings") else { return nil } // Bareum
-        return status // Bareum
+        return BareumCLI.legacyStatus(status) // Bareum
     } // Bareum
 
     @inline(never)

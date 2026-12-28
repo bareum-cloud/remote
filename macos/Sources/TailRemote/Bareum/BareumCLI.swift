@@ -41,6 +41,32 @@ struct BareumCLI {
 
     static var localConfiguration: URLSessionConfiguration { localSession.configuration }
 
+    static func legacyError(_ message: String) -> String {
+        message == TSAccess.AccessError.notInstalled.errorDescription ? "Connect Tailscale to continue." : message
+    }
+
+    static func legacyPath(_ path: String?, relay: String?) -> String? {
+        guard path == "peer-relay" else { return path }
+        guard let region = relay?.trimmingCharacters(in: .whitespacesAndNewlines), !region.isEmpty else { return nil }
+        return "relay:" + region
+    }
+
+    static func legacyStatus(_ status: NSDictionary) -> NSDictionary {
+        let result = status.mutableCopy() as! NSMutableDictionary
+        if let message = status["networkError"] as? String { result["networkError"] = legacyError(message) }
+        if let displays = status["displays"] as? [[String: Any]] {
+            result["displays"] = displays.map { row in row.filter { $0.key != "hdr" } }
+        }
+        if let sessions = status["sessions"] as? [[String: Any]] {
+            result["sessions"] = sessions.map { row in
+                var copy = row
+                copy["networkPath"] = legacyPath(row["networkPath"] as? String, relay: row["bareumRelay"] as? String)
+                return copy
+            }
+        }
+        return result
+    }
+
     static func localURL(_ path: String) -> URL? {
         guard path.hasPrefix("/"), !path.hasPrefix("//"),
               var parts = URLComponents(url: TSAccess.localURL, resolvingAgainstBaseURL: false) else { return nil }

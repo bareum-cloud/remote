@@ -156,7 +156,7 @@ final class MediaEngine {
     var sessionCount: Int { sessions.count }
     var lastSessionError: String?
 
-    func sessionSummaries() async -> [[String: Any]] {
+    func sessionSummaries(local: Bool = false) async -> [[String: Any]] { // Bareum
         var summaries: [[String: Any]] = []
         for (id, session) in Array(sessions).insertionSorted(by: { $0.key < $1.key }) {
             let snap = await session.transport.snapshot()
@@ -175,6 +175,7 @@ final class MediaEngine {
             if !session.direct, let viewerID = session.viewer?.ID,
                let path = TSAccess.connectionPath(for: viewerID, fallback: session.viewer?.networkPath) {
                 summary["networkPath"] = path
+                if local, path == "peer-relay" { summary["bareumRelay"] = session.viewer?.Relay } // Bareum
             }
             summaries.append(summary)
         }
