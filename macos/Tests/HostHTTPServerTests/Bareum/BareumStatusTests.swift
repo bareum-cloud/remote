@@ -128,7 +128,7 @@ final class BareumStatusTests: XCTestCase {
             .components(separatedBy: "private var logTailnetErrors")[0]
         XCTAssertTrue(launch.contains("if !uiTestMode { monitor.start {"))
         XCTAssertLessThan(try XCTUnwrap(launch.range(of: "monitor.start")).lowerBound,
-                          try XCTUnwrap(launch.range(of: "if !loginLaunch { showMainWindow")).lowerBound)
+                          try XCTUnwrap(launch.range(of: "if !loginLaunch { self.showMainWindow")).lowerBound)
     }
 
     private func sourceRoot() -> URL {
@@ -169,7 +169,7 @@ final class BareumStatusTests: XCTestCase {
             expected["blockedText(." + surface.rawValue] = 1
         }
         let localizationUses = [
-            "devices.connect": 3, "devices.connected": 2, "devices.controlling": 1,
+            "devices.connect": 3, "devices.connected": 1, "devices.waking": 1, "devices.controlling": 1,
             "devices.emptyTitle": 1, "devices.errorTitle": 1, "devices.looking": 1, "devices.offline": 2,
             "devices.online": 1, "devices.show": 2, "devices.wake": 3,
             "devices.wakeFailed": 1, "devices.wakeNoRelay": 1, "devices.wakeSentVia": 1,
@@ -177,7 +177,7 @@ final class BareumStatusTests: XCTestCase {
             "direct.portHint": 2, "direct.portInvalid": 1, "direct.portTitle": 3, "direct.portTooltip": 1,
             "direct.rotateHelp": 2, "direct.title": 1, "menu.checkUpdates": 4, "menu.connectTailscale": 1,
             "menu.controlling": 1, "menu.looking": 1, "menu.noPeers": 2,
-            "menu.open": 1, "menu.quit": 2, "menu.unavailable": 1, "menu.updateAvailable": 2,
+            "menu.open": 1, "menu.quit": 1, "menu.trayQuit": 1, "menu.unavailable": 1, "menu.updateAvailable": 2,
             "share.connecting": 1, "share.copied": 4, "share.copyLink": 2, "share.scanOrCopy": 1, "share.title": 1,
             "status.connected": 1, "status.offline": 1, "status.ready": 1, "status.setupNeeded": 1
         ]

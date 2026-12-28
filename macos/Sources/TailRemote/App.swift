@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let serverPort: UInt16 = uiTestMode ? 0 : TSAccess.localPort
         let localKeyURL: URL? = uiTestMode ? nil : LocalKeyStore.defaultURL
         #else
+        let uiTestMode = false // Bareum
         let serverPort: UInt16 = TSAccess.localPort
         let localKeyURL: URL? = LocalKeyStore.defaultURL
         #endif
