@@ -125,6 +125,9 @@ Expected: `signature ok`, then `flags=0x10002(adhoc,runtime)`, or `flags=0x10000
 
 If Bareum Remote is running, quit it first: menu bar icon → **Quit Bareum Remote**, or `"$HOME/.local/bin/bareum-remote" stop`.
 
+Choose the folder first. Use `applications_dir="$HOME/Applications"` in the first line below if the app is already in `~/Applications`
+or the account is not an administrator. Keep the same value for the following steps.
+
 ```sh
 applications_dir="/Applications"
 ./macos/bareum-install.sh "$app" --applications-dir "$applications_dir"
@@ -132,9 +135,6 @@ applications_dir="/Applications"
 
 It prints the installed app and command paths. When it replaced an app, it first prints
 `Previous app:` and where that is. Write that path down; you need it to go back.
-
-- For an existing installation in `~/Applications` or a non-administrator account, set `applications_dir="$HOME/Applications"`
-  before running the installer. Keep that value for the following steps.
 
 ## 6. Check
 
@@ -146,9 +146,9 @@ plutil -extract CFBundleShortVersionString raw "$installed_app/Contents/Info.pli
 
 Expect `1.2.3` or later and a line that starts with `Bareum Remote`.
 
-On first launch without Tailscale, the app starts a plain HTTP LAN / VPN sign-in server on port 7454. If Tailscale is missing or
-you cannot confirm it is installed, tell the person before opening the app for the first time. Wait until they confirm the network
-is trusted and agree to open the app. Until then, leave the app closed.
+Opening the app can start a plain HTTP LAN / VPN sign-in server on port 7454. This happens on first launch without Tailscale, and
+on every launch, including after an update, if LAN / VPN was left on. Before every launch in this guide, tell the person this. Wait
+until they confirm the current network is trusted and agree to open the app. Until then, leave the app closed.
 
 ```sh
 open "$installed_app"

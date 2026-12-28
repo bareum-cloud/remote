@@ -125,6 +125,9 @@ codesign -dv "$app" 2>&1 | grep flags
 Bareum Remote가 켜져 있으면 먼저 종료합니다. 메뉴 막대 아이콘의 **Bareum Remote 종료**를 누르거나
 `"$HOME/.local/bin/bareum-remote" stop`을 실행합니다.
 
+폴더를 먼저 정합니다. `~/Applications`에 이미 설치했거나 관리자 계정이 아니면 아래 첫 줄을
+`applications_dir="$HOME/Applications"`로 바꿉니다. 이후 단계에서도 같은 값을 씁니다.
+
 ```sh
 applications_dir="/Applications"
 ./macos/bareum-install.sh "$app" --applications-dir "$applications_dir"
@@ -132,9 +135,6 @@ applications_dir="/Applications"
 
 설치한 앱과 명령의 경로가 나옵니다. 있던 앱을 바꾸었으면 그 앞에 `Previous app:`과
 위치가 나옵니다. 되돌릴 때 필요하니 적어 둡니다.
-
-- `~/Applications`에 이미 설치했거나 관리자 계정이 아니면 설치 스크립트를 실행하기 전에
-  `applications_dir="$HOME/Applications"`로 정합니다. 이후 단계에서도 같은 값을 씁니다.
 
 ## 6. 확인하기
 
@@ -146,9 +146,9 @@ plutil -extract CFBundleShortVersionString raw "$installed_app/Contents/Info.pli
 
 `1.2.3` 이상과 `Bareum Remote`로 시작하는 한 줄이 나와야 합니다.
 
-Tailscale이 없는 Mac에서 앱을 처음 열면 7454번 포트에 평문 HTTP 방식의 LAN / VPN 로그인 서버가 열립니다. Tailscale이 없거나
-설치 여부를 확인할 수 없으면 처음 열기 전에 사람에게 이 사실을 알립니다. 믿을 수 있는 네트워크라고 확인받고 사람이 열기에
-동의할 때까지 앱을 닫아 둡니다.
+앱을 열면 7454번 포트에 평문 HTTP 방식의 LAN / VPN 로그인 서버가 열릴 수 있습니다. Tailscale이 없는 Mac에서 처음 열 때,
+그리고 LAN / VPN을 켜 둔 채였다면 업데이트 뒤를 포함해 열 때마다 그렇습니다. 이 안내에서 앱을 열기 전에는 매번 사람에게 이
+사실을 알립니다. 지금 네트워크가 믿을 수 있는 곳이라고 확인받고 사람이 열기에 동의할 때까지 앱을 닫아 둡니다.
 
 ```sh
 open "$installed_app"
