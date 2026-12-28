@@ -1,3 +1,5 @@
+> **This is TailRemote's document, kept as it was.** It describes and installs TailRemote, not Bareum Remote. For Bareum Remote, see [README.md](../../README.md).
+
 <div align="center">
 
 <br />

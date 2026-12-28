@@ -1,59 +1,61 @@
-# Security Policy
+# Security
 
-## Security Model
+This page is about Bareum Remote, the Mac app in this repository. It is a modified version of TailRemote and is not
+affiliated with it.
 
-TailRemote is designed around peer-to-peer, end-to-end encrypted remote access:
+## Report a problem
 
-- **Tailscale mode (default)**: All signaling and media run directly over your private Tailscale WireGuard tailnet via Tailscale Serve HTTPS (`7443`) and WebRTC DTLS/SRTP, with no third-party relay servers and no TailRemote account.
-- **Direct Mode (LAN / VPN)**: Serves the web UI, authentication, and signaling over plain HTTP (no built-in TLS) using a host-generated access token, per-IP rate limiting, and `HttpOnly`/`SameSite` session cookies, with WebRTC DTLS/SRTP for media and data. Because HTTP authentication and WebRTC signaling are unencrypted, an active or passive attacker on an untrusted LAN can intercept the access token or session cookie, or perform a man-in-the-middle attack on signaling SDP (including DTLS fingerprints). Use Direct Mode only on a trusted private LAN or inside an encrypted VPN/mesh tunnel, and never expose the Direct Mode port to the public internet or untrusted networks.
-- **Privileged input (Remote Unlock)**: On macOS, uses a minimal local-only `SMAppService` LaunchDaemon that accepts input only from the authenticated local host process for the active console user. On Windows, runs via a `LocalSystem` Windows Service that launches the host in the active console session for Session 0, lock-screen capture, and SAS (`Ctrl+Alt+Del`) access, and requires a protected admin-only installation directory (such as the standard installer).
+Please do not open a public issue for a security problem. Use GitHub's private report instead:
 
-## Explicitly Out of Scope
+**[Report a vulnerability](https://github.com/bareum-cloud/remote/security/advisories/new)**
+(the repository's **Security** tab → **Report a vulnerability**)
 
-The following are intentional design boundaries and are not treated as security vulnerabilities:
+Only you and the maintainers can see it. Please include:
 
-- **Tailnet peer trust**: In Tailscale mode, access control is delegated to Tailscale ACLs and node sharing. TailRemote is designed for unattended access and intentionally does not add per-session approval prompts or secondary account matching on top of Tailscale.
-- **Direct Mode transport and short codes**: Direct Mode is for trusted LAN/VPN networks only (plain HTTP signaling with a 6-character code and per-source exponential backoff).
-- **Authorized viewer actions**: Once a viewer is authorized to control the remote desktop, normal desktop actions (such as file uploads, clipboard sync, or triggering an official signed host update) are expected behavior, not privilege escalation.
-- **Personal file transfers**: Files transferred between your own devices intentionally omit forced Mark-of-the-Web or quarantine attributes.
-- **Update checks and unsigned test builds**: Periodic update checks contact `https://updates.tailremote.com/latest.json` (no analytics or user tracking). Self-built or unsigned development builds intentionally skip release signature pinning.
-- **Unverified static/automated scans**: Reports must include a concrete, reproducible proof of concept against a running current release rather than unverified static-analysis or automated checklist output.
+- the app version (app menu → **About Bareum Remote**) and the macOS version
+- how you connected (Tailscale or LAN / VPN), and with what (Bareum Remote Viewer or which browser)
+- what happens, and the steps to make it happen
 
-## Release Integrity & Privacy
+Leave out access codes, passwords, cookies and real host names. The output of `bareum-remote status` contains the access code, so do
+not paste it as it is. Do not attach memory dumps.
 
-- Official published releases on `github.com/LewisOrton/tailremote/releases` are built directly from public source on GitHub-hosted Actions runners and ship with SHA-256 checksums (`SHA256SUMS.txt`), GitHub build provenance attestations, and OS code signatures (Apple Developer ID signing and notarization on macOS; Authenticode EV on Windows when signing is configured; unsigned CI or fork builds are for testing only).
-- TailRemote collects zero telemetry, analytics, or user data (aside from standard HTTPS requests to `https://updates.tailremote.com/latest.json` when checking for updates). All video, audio, and input stays peer-to-peer on your own network.
+이 문서의 신고는 한국어로 쓰셔도 됩니다.
 
-## Supported Versions
+## Supported versions
 
-Security fixes are released for the latest version of TailRemote.
+Fixes go into the latest version only. There is no ready-made download yet, so a fix reaches you when you build the new source.
 
-| Version | Supported |
-| :--- | :--- |
-| Latest release | Yes |
-| Older releases | No (please update to the latest release) |
+`windows/` and `linux/` are TailRemote's code, unchanged. We do not build or support them.
 
-## Crash Dump & Diagnostic Privacy
+If the problem is also in [TailRemote](https://github.com/LewisOrton/tailremote) itself, please report it to that project too, in
+the way it describes there.
 
-- **Do not attach `.dmp` process/memory dumps or public cloud-drive dump links to public GitHub issues**, as memory dumps may contain private paths, clipboard contents, or session data.
-- For public bug reports, share only redacted `tailremote status` output, `Copy for AI` diagnostics, or plain-text stack traces.
-- If a raw crash dump is requested for investigation, send it privately to **`hello@lewiso.com`** (prefer minimal thread/stack minidumps over full memory dumps). Dumps are deleted immediately after investigation.
+## How access works
 
-## Reporting a Vulnerability
+- **Tailscale (port 7453).** The app publishes an HTTPS address inside your Tailscale network with Tailscale Serve. It refuses to do so
+  while Tailscale Funnel makes that port public. The access code is required by default.
+- **LAN / VPN (port 7454).** Sign-in and connection setup use plain HTTP. The access code is always required.
+- **Access code.** Six characters from a set of 32. The app compares at most five sign-in attempts a minute from one IP address.
+- **Sign-in cookie.** It holds a value derived from the code, not the code itself, and lasts up to 30 days. A new code makes it invalid.
+- **Screen, sound and input** use WebRTC encryption on both paths.
+- **Remote Unlock** uses a small background service on this Mac. It accepts input only from the signed app and needs a build signed with a
+  certificate.
+- The app has no telemetry and, as built by `macos/bareum-package.sh`, no update check.
 
-**Please do not report security vulnerabilities through public GitHub issues.**
+## What belongs here
 
-Instead, use **[GitHub Private Vulnerability Reporting (Security Advisories)](https://github.com/LewisOrton/tailremote/security/advisories/new)** to send a private report directly to Lewis Orton.
+- reaching the screen, input, clipboard or files without the access code while the code is required
+- a session that stays open after a new code is made or the device is disconnected
+- getting past the limit on wrong codes
+- the access code appearing in a log, or being sent to a remote computer
+- another program on this Mac using the Remote Unlock service
 
-Please include:
-- A clear description of the vulnerability and potential impact
-- Steps to reproduce or a minimal proof of concept
-- Affected platform (macOS, Windows, Linux / Omarchy, or Web viewer) and TailRemote version
+## Known limits
 
-I aim to acknowledge reports within 48 hours and coordinate a fix before public disclosure.
+These are known and described in the [README](README.md):
 
-## Security Acknowledgments
-
-Thanks to the following community members for responsibly reporting security improvements:
-
-- **v2.3.0**: @ATTILA-KRB, @BenjaminJornet, @gavinmcfall, @imateusdev, @Laertees, @Liam-G, @sancri430-dev, @stilwellj1983, @sudoBrandino
+- On LAN / VPN, someone on the same network can read the code or the cookie, or alter the connection setup. Use it only on a network
+  you trust or inside a VPN, and never open the port to the internet.
+- With the code turned off for Tailscale, every device that can reach this Mac on your Tailscale network can control it.
+- Someone who has signed in can do what a person at this Mac can do, including copying files.
+- After a crash, the Tailscale address can stay registered until the app starts again or you run `bareum-remote unpublish`.

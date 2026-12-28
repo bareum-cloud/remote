@@ -1,3 +1,5 @@
+> **This is TailRemote's document, kept as it was.** It describes and installs TailRemote, not Bareum Remote. Do not run `macos/install.sh` from this repository: it replaces an installed TailRemote with a build of this modified source. For Bareum Remote, see [README.md](../README.md).
+
 # Development, Packaging & Testing
 
 This document covers building TailRemote from source, signing/notarizing macOS releases, and running end-to-end tests.

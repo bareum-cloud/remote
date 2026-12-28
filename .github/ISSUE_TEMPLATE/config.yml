@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: Documentation & FAQ
-    url: https://tailremote.com/docs
-    about: Setup guides, troubleshooting, and Tailscale / LAN configuration
+  - name: Security problem / 보안 문제
+    url: https://github.com/bareum-cloud/remote/security/advisories/new
+    about: Report it privately, not as an issue. 이슈로 올리지 말고 비공개로 알려 주세요.
+  - name: Problem with Bareum Remote Viewer / Bareum Remote Viewer의 문제
+    url: https://github.com/bareum-cloud/remote-viewer/issues
+    about: If it does not happen in a browser, it belongs there. 브라우저에서는 괜찮으면 그쪽 문제입니다.

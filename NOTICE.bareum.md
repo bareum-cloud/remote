@@ -1,10 +1,22 @@
-# Bareum Remote 1.2.1 소프트웨어 고지
+# Bareum Remote 1.2.2 소프트웨어 고지 / Software notices
 
-Bareum Remote 받는 앱은 [TailRemote 2.4.0의 이후 커밋 f35f252](https://github.com/LewisOrton/tailremote/commit/f35f252)을 수정했습니다. TailRemote의 변경 이력과 작성자 기록은 저장소에 있으며, [LICENSE](LICENSE)의 GNU AGPL 3.0을 따릅니다.
+소스 / Source: https://github.com/bareum-cloud/remote
 
-입력 소스 전환 코드는 [cokactail 5ccc0c6](https://github.com/kstost/cokactail/commit/5ccc0c6d822233d9c9eec781a9400438c83714d3)에서 가져왔습니다. 해당 프로젝트도 GNU AGPL 3.0을 따릅니다. 이 빌드에서는 가져온 코드를 컴파일로 확인했습니다.
+Bareum Remote 받는 앱은 [TailRemote 2.4.0의 이후 커밋 f35f252](https://github.com/LewisOrton/tailremote/commit/f35f252)를 바름클라우드(Bareum Cloud)가 2026년 12월 24일부터 수정한 것입니다. TailRemote와 그 개발자는 이 수정본을 보증하거나 지원하지 않습니다. TailRemote의 변경 이력과 작성자 기록은 저장소에 있으며, [LICENSE](LICENSE)의 GNU AGPL 3.0을 따릅니다. 고친 내용과 날짜는 저장소의 CHANGELOG.bareum.md에 있습니다.
+
+The Bareum Remote host app is a modified version of [TailRemote at commit f35f252, after 2.4.0](https://github.com/LewisOrton/tailremote/commit/f35f252). Bareum Cloud (바름클라우드) has modified it since 24 December 2026. TailRemote and its developer do not endorse or support this version. TailRemote's change history and authorship are kept in the repository. The app is licensed under the GNU AGPL 3.0 in [LICENSE](LICENSE), without any warranty. CHANGELOG.bareum.md in the repository lists what was changed and when.
+
+입력 소스 전환 코드는 [cokactail 5ccc0c6](https://github.com/kstost/cokactail/commit/5ccc0c6d822233d9c9eec781a9400438c83714d3)에서 가져왔습니다. 해당 프로젝트도 GNU AGPL 3.0을 따릅니다.
+
+The input source switching code comes from [cokactail 5ccc0c6](https://github.com/kstost/cokactail/commit/5ccc0c6d822233d9c9eec781a9400438c83714d3), which is also licensed under the GNU AGPL 3.0.
+
+앱에 들어 있는 Mbed TLS를 비롯한 다른 구성 요소의 고지는 저장소의 [THIRD_PARTY_LICENSES.md](https://github.com/bareum-cloud/remote/blob/main/THIRD_PARTY_LICENSES.md)에 있습니다.
+
+Notices for Mbed TLS, which is built into the app, and for other components are in [THIRD_PARTY_LICENSES.md](https://github.com/bareum-cloud/remote/blob/main/THIRD_PARTY_LICENSES.md) in the repository.
 
 입력 소스 전환 코드의 일부는 [macism](https://github.com/laishulu/macism)에서 가져왔습니다. macism의 MIT 고지를 아래에 싣습니다.
+
+Part of the input source switching code comes from [macism](https://github.com/laishulu/macism). Its MIT notice follows.
 
 ```text
 MIT License

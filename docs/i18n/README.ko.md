@@ -1,3 +1,5 @@
+> **TailRemote의 문서를 그대로 둔 것입니다.** Bareum Remote가 아니라 TailRemote를 설명하고 설치하는 글입니다. Bareum Remote는 [README.ko.md](../../README.ko.md)를 보십시오.
+
 <div align="center">
 
 <br />
