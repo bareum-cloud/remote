@@ -14,6 +14,24 @@ final class BareumSettingsTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
     }
 
+    func testDamageDuringVirtualChangeRollsBack() async throws {
+        let display = PlatformDisplays(settingsURL: url)
+        let file = url
+        var width = 1200
+        display.virtualDisplayIDProvider = { 99 }
+        display.displayModeProvider = { _ in
+            PlatformDisplayMode(width: width, height: 800, pixelWidth: width, pixelHeight: 800, refreshRate: 60)
+        }
+        display.applyVirtualHook = { w, _, _, rate in
+            width = w
+            if w == 1600 { try Data("broken".utf8).write(to: file) }
+            return rate
+        }
+        do { try await display.match(99, width: 1600, height: 800, hiDPI: false); XCTFail() } catch {}
+        XCTAssertEqual(width, 1200)
+        XCTAssertEqual(try Data(contentsOf: file), Data("broken".utf8))
+    }
+
     override func tearDown() async throws { try FileManager.default.removeItem(at: dir) }
 
     @MainActor
@@ -80,13 +98,9 @@ final class BareumSettingsTests: XCTestCase {
             XCTAssertTrue(refused)
             XCTAssertFalse(launch.gate.ready || launch.lanOpened)
 
-            // 다른 설정이 먼저 저장돼도 사본이 남고, 다시 켜도 닫혀 있다.
             SettingsStore.saveSkippedUpdateVersion("9.9.9", to: url)
-            let saved = try copies()
-            XCTAssertEqual(saved.count, 1)
-            XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(saved[0])), data)
-            let mode = try FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent(saved[0]).path)[.posixPermissions] as? NSNumber
-            XCTAssertEqual(mode?.intValue, 0o600)
+            XCTAssertTrue(try copies().isEmpty)
+            XCTAssertEqual(try Data(contentsOf: url), data)
             let again = Launch(url)
             try await again.access.bootstrap()
             XCTAssertTrue(again.access.needsReview)
@@ -104,12 +118,64 @@ final class BareumSettingsTests: XCTestCase {
         XCTAssertTrue(launch.gate.ready && launch.gate.required)
         XCTAssertFalse(launch.monitor.current.needsReview || launch.monitor.current.remoteBlocked || launch.lanOpened)
         XCTAssertEqual(reconnected, 1)
+        let saved = try XCTUnwrap(copies().first)
+        let copy = dir.appendingPathComponent(saved)
+        XCTAssertEqual(try Data(contentsOf: copy), Data("{broken".utf8))
+        let mode = try FileManager.default.attributesOfItem(atPath: copy.path)[.posixPermissions] as? NSNumber
+        XCTAssertEqual(mode?.intValue, 0o600)
         XCTAssertEqual(try copies().count, 1)
         let next = Launch(url)
         try await next.access.bootstrap()
         XCTAssertFalse(next.access.needsReview)
         XCTAssertTrue(next.gate.ready)
         XCTAssertTrue(next.accepts(launch.cookie()))
+    }
+
+    func testDeviceAndDiscoveryNeverRepairSettings() async throws {
+        let firstID = try XCTUnwrap(SettingsStore.loadOrCreateDeviceID(from: url))
+        let launch = Launch(url)
+        try await launch.access.bootstrap()
+        XCTAssertTrue(launch.gate.ready)
+        XCTAssertEqual(SettingsStore.loadOrCreateDeviceID(from: url), firstID)
+        let original = launch.cookie()
+        let data = Data("{broken".utf8)
+        try data.write(to: url)
+        XCTAssertNil(SettingsStore.loadOrCreateDeviceID(from: url))
+        let lan = LANInterface(mac: "02:00:00:00:00:01", ip: "192.0.2.1", broadcast: "192.0.2.255", subnet: "192.0.2.0/24")
+        WakeOnLAN.cacheOnlinePeers([DesktopPeer(id: "p", name: "p", available: true, lan: [lan])], to: url)
+        XCTAssertEqual(try Data(contentsOf: url), data)
+        XCTAssertThrowsError(try launch.access.setTailnetEnabled(false))
+        XCTAssertEqual(launch.cookie(), original)
+        XCTAssertThrowsError(try SettingsStore.writeDictionary([:], to: url))
+        XCTAssertEqual(try Data(contentsOf: url), data)
+    }
+
+    func testScreenChangesAndRestoreWithDamagedSettings() async throws {
+        let display = PlatformDisplays(settingsURL: url)
+        var width = 1200
+        var changes = 0
+        display.virtualDisplayIDProvider = { 99 }
+        display.displayModeProvider = { _ in
+            PlatformDisplayMode(width: width, height: 800, pixelWidth: width, pixelHeight: 800, refreshRate: 60)
+        }
+        display.applyVirtualHook = { w, _, _, rate in changes += 1; width = w; return rate }
+        try await display.match(99, width: 1600, height: 800, hiDPI: false)
+        XCTAssertEqual(changes, 1)
+        XCTAssertFalse(Launch(url).access.needsReview)
+        let data = Data(#"{"directNetwork":7,"virtualDisplay":{"width":900,"height":800,"hiDPI":false}}"#.utf8)
+        try data.write(to: url)
+        let restarted = PlatformDisplays(settingsURL: url)
+        restarted.applyVirtualHook = display.applyVirtualHook
+        try? await restarted.restoreVirtual()
+        XCTAssertEqual(changes, 1)
+        do { try await display.setVirtual(width: 1500, height: 800, hiDPI: false); XCTFail() } catch {}
+        do { try await display.match(99, width: 1700, height: 800, hiDPI: false); XCTFail() } catch {}
+        do { try await display.match(98, width: 1700, height: 800, hiDPI: false); XCTFail() }
+        catch { XCTAssertTrue(error is BareumAccessError) }
+        XCTAssertEqual(changes, 1)
+        do { try await display.restoreMode(99); XCTFail() } catch { XCTAssertTrue(error is BareumAccessError) }
+        XCTAssertEqual(width, 1200)
+        XCTAssertEqual(try Data(contentsOf: url), data)
     }
 
     func testMissingFileIsAFirstRun() async throws {

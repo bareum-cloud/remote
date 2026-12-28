@@ -459,7 +459,6 @@ private func releasePrivateFileLock(_ fd: Int32) {
 
 enum SettingsStore {
     private static let lock = NSLock()
-    private static var cachedDeviceIDs: [String: String] = [:]
 
     static var localDeviceID: String? {
         loadOrCreateDeviceID()
@@ -488,41 +487,21 @@ enum SettingsStore {
     }
 
     static func loadOrCreateDeviceID(from url: URL = defaultURL) -> String? {
-        let cacheKey = url.standardizedFileURL.path
         lock.lock()
-        if let cached = cachedDeviceIDs[cacheKey], Darwin.access(cacheKey, F_OK) == 0 {
-            lock.unlock()
-            return cached
-        }
-        lock.unlock()
-
-        if let existing = readDictionary(from: url)["deviceId"] as? String,
-           isValidDeviceID(existing) {
-            lock.lock()
-            cachedDeviceIDs[cacheKey] = existing
-            lock.unlock()
-            return existing
-        }
-
-        let created = UUID().uuidString.lowercased()
-        var resolved: String?
+        defer { lock.unlock() } // Bareum
         do {
-            try update(at: url) { root in
-                if let existing = root["deviceId"] as? String, isValidDeviceID(existing) {
-                    resolved = existing
-                } else {
-                    root["deviceId"] = created
-                    resolved = created
-                }
-            }
+            let fd = try acquirePrivateFileLock(for: url, createDir: true) // Bareum
+            defer { releasePrivateFileLock(fd) } // Bareum
+            var root = readDictionaryUnlocked(from: url) // Bareum
+            guard !BareumSettings.needsReview(root) else { return nil } // Bareum
+            if let id = root["deviceId"] as? String, isValidDeviceID(id) { return id } // Bareum
+            let id = UUID().uuidString.lowercased() // Bareum
+            root["deviceId"] = id // Bareum
+            try writeDictionaryUnlocked(root, to: url) // Bareum
+            return id // Bareum
         } catch {
             return nil
         }
-        guard let finalID = resolved, isValidDeviceID(finalID) else { return nil }
-        lock.lock()
-        cachedDeviceIDs[cacheKey] = finalID
-        lock.unlock()
-        return finalID
     }
 
     static func loadDirectNetwork(
@@ -565,14 +544,14 @@ enum SettingsStore {
         }
     }
 
-    static func update(at url: URL = defaultURL, _ mutate: (inout [String: Any]) -> Void) throws {
+    static func update(at url: URL = defaultURL, reset: Bool = false, _ mutate: (inout [String: Any]) -> Void) throws { // Bareum
         lock.lock()
         defer { lock.unlock() }
         let lockFD = try acquirePrivateFileLock(for: url, createDir: true)
         defer { releasePrivateFileLock(lockFD) }
         var root = readDictionaryUnlocked(from: url)
         mutate(&root)
-        try writeDictionaryUnlocked(root, to: url)
+        try writeDictionaryUnlocked(root, to: url, reset: reset) // Bareum
     }
 
     static func readDictionary(from url: URL = defaultURL) -> [String: Any] {
@@ -615,7 +594,8 @@ enum SettingsStore {
         return BareumSettings.read(url) // Bareum
     }
 
-    private static func writeDictionaryUnlocked(_ dict: [String: Any], to url: URL) throws {
+    private static func writeDictionaryUnlocked(_ dict: [String: Any], to url: URL, reset: Bool = false) throws { // Bareum
+        if !reset { try BareumSettings.requireWritable(url) } // Bareum
         let dir = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(
             at: dir,
@@ -624,7 +604,7 @@ enum SettingsStore {
         )
         repairPrivatePermissions(for: url)
         let data = try JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys])
-        try BareumSettings.preserveUnreadable(url) // Bareum
+        if reset { try BareumSettings.preserveUnreadable(url) } // Bareum
         try writeAtomicPrivateFile(data, to: url)
     }
 }

@@ -27,7 +27,7 @@ enum BareumSettings {
 
     // 덮어쓰기 전에 같은 파일을 가리키는 이름을 하나 더 만든다. 그사이 파일이 없는 순간이 생기지 않는다.
     static func preserveUnreadable(_ url: URL, now: Date = Date()) throws {
-        guard load(url) == nil else { return }
+        guard needsReview(read(url)) else { return }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "Asia/Seoul")
@@ -41,6 +41,10 @@ enum BareumSettings {
     }
 
     static func needsReview(_ root: [String: Any]) -> Bool { root[review] as? Bool == true }
+
+    static func requireWritable(_ url: URL) throws {
+        if needsReview(read(url)) { throw BareumAccessError.needsReview }
+    }
 
     static func credentials(in root: [String: Any]) -> BareumCredentials {
         guard let raw = root[key] as? String, let data = Data(base64Encoded: raw), data.count == 32,

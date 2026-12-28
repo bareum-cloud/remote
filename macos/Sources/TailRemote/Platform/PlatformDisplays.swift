@@ -95,8 +95,7 @@ final class PlatformDisplays {
     }
 
     init(settingsURL: URL? = nil) {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        file = settingsURL ?? support.appending(path: BareumIdentity.settingsPath) // Bareum
+        file = settingsURL ?? SettingsStore.defaultURL // Bareum
     }
 
     @inline(never)
@@ -155,6 +154,7 @@ final class PlatformDisplays {
     }
 
     func restoreVirtual() async throws {
+        guard !BareumSettings.needsReview(BareumSettings.read(file)) else { return } // Bareum
         if let saved = try loadSavedVirtualSpec() {
             let normalized = Self.normalizedVirtualLogicalSize(width: saved.width, height: saved.height, hiDPI: saved.hiDPI)
             let spec = normalized.map {
@@ -165,16 +165,31 @@ final class PlatformDisplays {
     }
 
     func setVirtual(width: Int, height: Int, hiDPI: Bool, refreshRate: Double? = nil) async throws {
+        try BareumSettings.requireWritable(file) // Bareum
         let normalized = try Self.validatedVirtualLogicalSize(width: width, height: height, hiDPI: hiDPI)
         let targetRate = Self.resolvedVirtualRefreshRate(refreshRate)
         let spec = VirtualSpec(width: normalized.width, height: normalized.height, hiDPI: hiDPI, refreshRate: targetRate)
+        let previous = activeVirtualDisplayID.flatMap { currentMode(for: $0) } // Bareum
         let appliedRate = try await applyVirtual(spec)
         let effectiveSpec = VirtualSpec(width: normalized.width, height: normalized.height, hiDPI: hiDPI, refreshRate: appliedRate)
         var next = settings
         next.virtualDisplay = effectiveSpec
         next.originalModes?["virtual"] = nil
         next.appliedModes?["virtual"] = nil
-        try save(next)
+        try await bareumSaveVirtual(next, previous: previous) // Bareum
+    } // Bareum
+// Bareum
+    private func bareumSaveVirtual(_ next: Settings, previous: PlatformDisplayMode?) async throws { // Bareum
+        do { try save(next) } catch { // Bareum
+            if let previous { // Bareum
+                _ = try await applyVirtual(VirtualSpec(width: previous.width, height: previous.height, // Bareum
+                                                      hiDPI: previous.pixelWidth > previous.width, refreshRate: previous.refreshRate)) // Bareum
+            } else { // Bareum
+                removeVirtualHook?() // Bareum
+                monitor = nil // Bareum
+            } // Bareum
+            throw error // Bareum
+        } // Bareum
     }
 
     func removeVirtual() throws {
@@ -370,11 +385,11 @@ final class PlatformDisplays {
     }
 
     private func save(_ next: Settings) throws {
-        var root = SettingsStore.readDictionary(from: file)
-        root["virtualDisplay"] = next.virtualDisplay?.dictionary
-        root["originalModes"] = next.originalModes?.mapValues(\.dictionary)
-        root["appliedModes"] = next.appliedModes?.mapValues(\.dictionary)
-        try SettingsStore.writeDictionary(root, to: file)
+        try SettingsStore.update(at: file) { root in // Bareum
+            root["virtualDisplay"] = next.virtualDisplay?.dictionary // Bareum
+            root["originalModes"] = next.originalModes?.mapValues(\.dictionary) // Bareum
+            root["appliedModes"] = next.appliedModes?.mapValues(\.dictionary) // Bareum
+        } // Bareum
         settings = next
     }
 
@@ -398,6 +413,7 @@ final class PlatformDisplays {
     }
 
     func match(_ id: CGDirectDisplayID, width: Int, height: Int, hiDPI: Bool, refreshRate: Double? = nil) async throws {
+        try BareumSettings.requireWritable(file) // Bareum
         let key = stableID(id)
         guard width > 0, height > 0 else { throw PlatformError("The display size must be positive.", status: 400) }
         if id == activeVirtualDisplayID {
@@ -414,7 +430,7 @@ final class PlatformDisplays {
             let spec = VirtualSpec(width: normalized.width, height: normalized.height, hiDPI: hiDPI, refreshRate: targetRate)
             _ = try await applyVirtual(spec)
             let next = recordingOriginal(current, applied: currentMode(for: id), for: key)
-            try save(next)
+            try await bareumSaveVirtual(next, previous: current) // Bareum
             return
         }
 
@@ -444,6 +460,7 @@ final class PlatformDisplays {
     }
 
     func restorePhysicalModes() {
+        guard !BareumSettings.needsReview(BareumSettings.read(file)) else { return } // Bareum
         guard let originals = settings.originalModes, !originals.isEmpty else { return }
         for key in originals.keys where key != "virtual" {
             guard let id = resolve(key), id != activeVirtualDisplayID,
@@ -474,6 +491,7 @@ final class PlatformDisplays {
     }
 
     func restoreMode(_ id: CGDirectDisplayID, onlyIfUnchanged: Bool = false) async throws {
+        if onlyIfUnchanged { try BareumSettings.requireWritable(file) } // Bareum
         let key = stableID(id)
         guard let current = currentMode(for: id) else {
             throw PlatformError("This display is unavailable.", status: 404)

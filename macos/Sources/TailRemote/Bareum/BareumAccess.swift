@@ -111,13 +111,9 @@ final class BareumAccess {
 
     func startWithNewSettings() async throws {
         guard needsReview, let host else { return }
-        needsReview = false
-        credentials = .fresh(after: credentials.generation)
-        host.directConfig = DirectNetworkConfig(enabled: false)
-        do { try await bootstrap() } catch {
-            needsReview = true
-            throw error
-        }
+        let lan = DirectNetworkConfig(enabled: false, token: Self.newCode(replacing: host.directConfig.token))
+        let next = BareumCredentials.fresh(after: credentials.generation).replacing(code: lan.token)
+        try save(next, lan: lan, reset: true)
         refresh()
         reconnect()
     }
@@ -130,7 +126,7 @@ final class BareumAccess {
         do {
             guard !needsReview else { throw BareumAccessError.needsReview }
             try save(credentials.replacing(code: next.token), lan: next)
-            let done: @MainActor (Error?) -> Void = { [self] error in
+            let done: @MainActor (Error?) -> Void = { error in
                 listening(next.enabled && error == nil)
                 host.recordDirectError(error.map { _ in PlatformError("LAN listener unavailable.") })
                 finish()
@@ -145,11 +141,12 @@ final class BareumAccess {
         return true
     }
 
-    private func save(_ next: BareumCredentials, lan: DirectNetworkConfig? = nil) throws {
+    private func save(_ next: BareumCredentials, lan: DirectNetworkConfig? = nil, reset: Bool = false) throws {
         guard let host else { throw PlatformError("Host unavailable.", status: 500) }
         guard !gate.closed else { throw BareumAccessError.stopped }
         let lan = lan ?? host.directConfig
-        try SettingsStore.update(at: url) { BareumSettings.write(next, lan: lan, to: &$0) }
+        try SettingsStore.update(at: url, reset: reset) { BareumSettings.write(next, lan: lan, to: &$0) }
+        if reset { needsReview = false }
         host.directConfig = lan
         use(next)
     }
