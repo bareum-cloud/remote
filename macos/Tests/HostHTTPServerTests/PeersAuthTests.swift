@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import os // Bareum
 import XCTest
 @testable import TailRemote
 
@@ -313,6 +314,46 @@ final class PeersAuthTests: XCTestCase {
         XCTAssertTrue(payload.isEmpty)
     }
 
+    @MainActor // Bareum
+    func testInvalidatedPeersRequestRetriesWithCurrentNodesAtMostOnce() async throws { // Bareum
+        let oldNode = try XCTUnwrap(TSAccess.Node(dictionary: [ // Bareum
+            "ID": "old", "DNSName": "old.example.", "OS": "macOS", "Online": false, // Bareum
+        ])) // Bareum
+        let newNode = try XCTUnwrap(TSAccess.Node(dictionary: [ // Bareum
+            "ID": "new", "DNSName": "new.example.", "OS": "macOS", "Online": false, // Bareum
+        ])) // Bareum
+        let origin = try XCTUnwrap(URL(string: "https://host.example:7453")) // Bareum
+        let request = HostRequest(method: "GET", path: "/api/peers", body: Data(), local: true, // Bareum
+                                  direct: false, directToken: nil, clientIP: nil, hostHeader: nil, // Bareum
+                                  query: ["refresh": "1"]) // Bareum
+        for invalidateAgain in [false, true] { // Bareum
+            let host = HostController() // Bareum
+            host.access = TSAccess(url: origin, addresses: [], peers: [oldNode]) // Bareum
+            let attempts = OSAllocatedUnfairLock(initialState: [[String]]()) // Bareum
+            host.peersDiscoverer = { [weak host] nodes, forceRefresh in // Bareum
+                XCTAssertTrue(forceRefresh) // Bareum
+                let call = attempts.withLock { seen in // Bareum
+                    seen.append(nodes.map(\.ID)) // Bareum
+                    return seen.count // Bareum
+                } // Bareum
+                if call == 1 { // Bareum
+                    await MainActor.run { [weak host] in // Bareum
+                        host?.access = TSAccess(url: origin, addresses: [], peers: [newNode]) // Bareum
+                    } // Bareum
+                    throw CancellationError() // Bareum
+                } // Bareum
+                if call == 2 && invalidateAgain { throw CancellationError() } // Bareum
+                return nodes.map { ["id": $0.ID] } // Bareum
+            } // Bareum
+            // Bareum
+            let response = await host.handle(request) // Bareum
+            XCTAssertEqual(response.status, 200) // Bareum
+            let body = try JSONSerialization.jsonObject(with: response.body) as? [[String: String]] // Bareum
+            XCTAssertEqual(body, invalidateAgain ? [] : [["id": "new"]]) // Bareum
+            XCTAssertEqual(attempts.withLock { $0 }, [["old"], ["new"]]) // Bareum
+        } // Bareum
+    } // Bareum
+    // Bareum
     func testPeersRefreshQueryBypassesFiveSecondCache() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemote-peers-refresh-\(UUID())")
         let webRoot = root.appendingPathComponent("web")

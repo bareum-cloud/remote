@@ -310,13 +310,28 @@ enum PeerDiscovery {
         }
     }
 
-    @inline(never)
-    private static func finalizeDiscoveredPeers(
-        probed: [DesktopPeer], wolCacheURL: URL
-    ) -> [DesktopPeer] {
-        let finalPeers = sortedPeers(probed)
-        WakeOnLAN.cacheOnlinePeers(finalPeers, to: wolCacheURL)
-        return finalPeers
+    @MainActor // Bareum
+    static func retryInvalidated<T>(_ lookup: @MainActor (Bool) async throws -> T) async throws -> T? { // Bareum
+        for retrying in [false, true] { // Bareum
+            try Task.checkCancellation() // Bareum
+            do { // Bareum
+                return try await lookup(retrying) // Bareum
+            } catch is CancellationError { // Bareum
+                // 스냅샷을 버린 경우만 다시 조회한다. 호출 작업이 취소되면 즉시 끝낸다. // Bareum
+                try Task.checkCancellation() // Bareum
+            } // Bareum
+        } // Bareum
+        return nil // Bareum
+    } // Bareum
+    // Bareum
+    static func discover( // Bareum
+        recent: [String: String], // Bareum
+        nodes: [TSAccess.Node]? = nil, // Bareum
+        onPartial: (@Sendable ([DesktopPeer]) -> Void)? = nil // Bareum
+    ) async throws -> [DesktopPeer] { // Bareum
+        try await withCheckedThrowingContinuation { continuation in // Bareum
+            discover(recent: recent, nodes: nodes, onPartial: onPartial) { continuation.resume(with: $0) } // Bareum
+        } // Bareum
     }
 
     static func discoverSync(
@@ -394,7 +409,19 @@ enum PeerDiscovery {
         onPartial: (@Sendable ([DesktopPeer]) -> Void)? = nil,
         completion: @escaping @Sendable (Result<[DesktopPeer], Error>) -> Void
     ) {
-        snapshotQueue.async {
+        registerDiscovery(recent: recent, nodes: nodes, wolCacheURL: wolCacheURL, // Bareum
+                          onPartial: onPartial, enqueue: true, completion: completion) // Bareum
+    } // Bareum
+    // Bareum
+    private static func registerDiscovery( // Bareum
+        recent: [String: String], // Bareum
+        nodes: [TSAccess.Node]?, // Bareum
+        wolCacheURL: URL, // Bareum
+        onPartial: (@Sendable ([DesktopPeer]) -> Void)? = nil, // Bareum
+        enqueue: Bool = false, // Bareum
+        completion: @escaping @Sendable (Result<[DesktopPeer], Error>) -> Void // Bareum
+    ) { // Bareum
+        let register: @Sendable () -> Void = { // Bareum
             var state = snapshots[wolCacheURL] ?? Snapshot()
             let running = !state.observers.isEmpty
             state.observers.append(Observer(recent: recent, nodes: nodes, partial: onPartial, completion: completion))
@@ -429,6 +456,7 @@ enum PeerDiscovery {
                     let observers = state.observers
                     state.observers = []
                     if case .success(let (peers, _, _)) = result {
+                        WakeOnLAN.cacheOnlinePeers(peers, to: wolCacheURL) // Bareum
                         state.peers = peers
                         state.nodeIDs = nodes.map { Set($0.map(\.ID)) } // Bareum
                         state.refreshed = Date()
@@ -448,6 +476,8 @@ enum PeerDiscovery {
                 }
             }
         }
+        if enqueue { snapshotQueue.async(execute: register) } // Bareum
+        else { register() } // Bareum
     }
 
     private static func sweep(
@@ -512,8 +542,7 @@ enum PeerDiscovery {
 
             group.notify(queue: DispatchQueue.global(qos: .utility)) {
                 let probed = collector.lock.withLock { collector.peers }
-                let peers = finalizeDiscoveredPeers(probed: probed, wolCacheURL: wolCacheURL)
-                completion(.success((peers, desktopNodes, cachedWOL)))
+                completion(.success((sortedPeers(probed), desktopNodes, cachedWOL))) // Bareum
             }
         }
     }
@@ -568,9 +597,9 @@ enum PeerDiscovery {
                 if !forceRefresh, let state, state.nodeIDs == Set(nodes.map(\.ID)), let peers = state.peers { // Bareum
                     cont.resume(returning: peers)
                     if Date().timeIntervalSince(state.refreshed) < 5 || !state.observers.isEmpty { return }
-                    discover(recent: [:], nodes: nodes, wolCacheURL: wolCacheURL) { _ in }
+                    registerDiscovery(recent: [:], nodes: nodes, wolCacheURL: wolCacheURL) { _ in } // Bareum
                 } else {
-                    discover(recent: [:], nodes: nodes, wolCacheURL: wolCacheURL) { cont.resume(with: $0) }
+                    registerDiscovery(recent: [:], nodes: nodes, wolCacheURL: wolCacheURL) { cont.resume(with: $0) } // Bareum
                 }
             }
         }

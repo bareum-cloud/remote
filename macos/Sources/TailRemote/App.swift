@@ -427,19 +427,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { [weak self] in await self?.bareumMenus.checkTailnet(status) } // Bareum
         guard !status.remoteBlocked else { return } // Bareum
         let gen = menuDiscoveryGen
-        PeerDiscovery.discover(recent: recent) { [weak self] result in
-            DispatchQueue.main.async {
-                guard let self, let menu = self.openMenu, self.menuDiscoveryGen == gen else { return }
-                switch result {
-                case .success(let found):
-                    self.peers = found
-                    self.discoveryMessage = AppLanguage.t("menu.noPeers")
-                case .failure(let error):
-                    self.peers = []
-                    self.discoveryMessage = error.localizedDescription
+        Task { [weak self] in // Bareum
+            guard let self else { return } // Bareum
+            let result: Result<[DesktopPeer], Error> // Bareum
+            do { // Bareum
+                let found: [DesktopPeer]? = try await PeerDiscovery.retryInvalidated { _ in // Bareum
+                    let status = BareumStatusMonitor.shared.current // Bareum
+                    guard self.menuDiscoveryGen == gen, self.openMenu != nil, // Bareum
+                          !status.remoteBlocked, status.tailnetEnabled else { return [] } // Bareum
+                    return try await PeerDiscovery.discover(recent: self.recent) // Bareum
                 }
-                self.updatePeerItemsInPlace(in: menu)
+                result = .success(found ?? []) // Bareum
+            } catch { // Bareum
+                result = .failure(error) // Bareum
+            } // Bareum
+            guard let menu = self.openMenu, self.menuDiscoveryGen == gen else { return } // Bareum
+            switch result { // Bareum
+            case .success(let found): // Bareum
+                self.peers = found // Bareum
+                self.discoveryMessage = AppLanguage.t("menu.noPeers") // Bareum
+            case .failure(let error): // Bareum
+                self.peers = [] // Bareum
+                self.discoveryMessage = error.localizedDescription // Bareum
             }
+            self.updatePeerItemsInPlace(in: menu) // Bareum
         }
     }
 

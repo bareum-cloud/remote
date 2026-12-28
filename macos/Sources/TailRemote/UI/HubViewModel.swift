@@ -377,7 +377,7 @@ final class HubViewModel {
                 completion?()
                 return
             }
-            guard let access = self.host.access else {
+            guard self.host.access != nil else { // Bareum
                 self.performBatch {
                     self.peers = []
                     self.discoveryError = self.host.networkError
@@ -401,28 +401,30 @@ final class HubViewModel {
                     self.onPeersUpdated(merged)
                 }
             }
-            PeerDiscovery.discover(
-                recent: self.readRecent(),
-                nodes: access.peers,
-                onPartial: onPartial
-            ) { [weak self] result in
-                DispatchQueue.main.async {
-                    guard let self else {
-                        completion?()
-                        return
-                    }
-                    switch result {
-                    case .success(let found):
-                        let merged = self.reconcileViewing(found, since: startEpoch)
-                        self.performBatch {
-                            self.discoveryError = nil
-                            self.peers = merged
+            Task { [weak self] in // Bareum
+                defer { finish() } // Bareum
+                guard let self else { return } // Bareum
+                do { // Bareum
+                    let found: [DesktopPeer]? = try await PeerDiscovery.retryInvalidated { retrying in // Bareum
+                        if retrying { // Bareum
+                            self.peers = [] // Bareum
+                            self.onPeersUpdated([]) // Bareum
+                            if let gate = self.host.bareumAccess?.gate, // Bareum
+                               !gate.ready || !gate.credentials.tailnetEnabled { return [] } // Bareum
                         }
-                        self.onPeersUpdated(merged)
-                    case .failure(let error):
-                        self.discoveryError = error.localizedDescription
+                        guard let access = self.host.access else { return [] } // Bareum
+                        return try await PeerDiscovery.discover( // Bareum
+                            recent: self.readRecent(), nodes: access.peers, onPartial: onPartial // Bareum
+                        ) // Bareum
                     }
-                    finish()
+                    let merged = self.reconcileViewing(found ?? [], since: startEpoch) // Bareum
+                    self.performBatch { // Bareum
+                        self.discoveryError = self.host.access == nil ? self.host.networkError : nil // Bareum
+                        self.peers = merged // Bareum
+                    } // Bareum
+                    self.onPeersUpdated(merged) // Bareum
+                } catch { // Bareum
+                    self.discoveryError = error.localizedDescription // Bareum
                 }
             }
         }

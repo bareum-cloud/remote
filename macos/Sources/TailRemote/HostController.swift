@@ -252,21 +252,24 @@ final class HostController {
                 response = buildStatusPayload(req, sessions: sessions, system: system)
             case ("GET", "/api/peers"):
                 guard !req.direct else { throw PlatformError("Tailnet access required.", status: 403) }
-                guard let access, access.online else {
-                    response = [[String: Any]]()
-                    break
-                }
                 let forceRefresh = req.query["refresh"] == "1"
-                if let peersDiscoverer {
-                    response = try await peersDiscoverer(access.peers, forceRefresh)
-                } else {
-                    response = try await PeerDiscovery.discoverJSONPayload(
-                        nodes: access.peers,
-                        forceRefresh: forceRefresh
-                    )
+                let peers = try await PeerDiscovery.retryInvalidated { retrying -> [[String: Any]] in // Bareum
+                    try BareumAdmission.check() // Bareum
+                    guard let access, access.online else { return [] } // Bareum
+                    let rows: [[String: Any]] // Bareum
+                    if let peersDiscoverer { // Bareum
+                        rows = try await peersDiscoverer(access.peers, forceRefresh || retrying) // Bareum
+                    } else { // Bareum
+                        rows = try await PeerDiscovery.discoverJSONPayload( // Bareum
+                            nodes: access.peers, // Bareum
+                            forceRefresh: forceRefresh || retrying // Bareum
+                        ) // Bareum
+                    } // Bareum
+                    guard self.access?.url == access.url, self.access?.online == true else { return [] } // Bareum
+                    return rows // Bareum
                 }
-                guard self.access?.url == access.url, self.access?.online == true else { return try .json([[String: Any]]()) } // Bareum
                 try BareumAdmission.check() // Bareum
+                response = peers ?? [] // Bareum
             case ("POST", "/api/wake"):
                 response = try await handleWake(req)
             case ("POST", "/api/update/check"):
