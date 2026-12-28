@@ -25,7 +25,12 @@ final class HostController {
         return await self.dropProbe.pasteAt(normX: normX, normY: normY, displayID: displayID)
     }
     var deviceName: String { Host.current().localizedName ?? "Mac" }
-    var access: TSAccess? { didSet { resetBareumTailnetCheck() } } // Bareum
+    var access: TSAccess? { // Bareum
+        didSet { // Bareum
+            if oldValue?.url != access?.url || oldValue?.online != access?.online { PeerDiscovery.bareumInvalidate() } // Bareum
+            resetBareumTailnetCheck() // Bareum
+        } // Bareum
+    } // Bareum
     var bareumTailnetRevision: UInt64 = 0 // Bareum
     var bareumTailnetCheckError: String? // Bareum
     var peersDiscoverer: (@Sendable ([TSAccess.Node], Bool) async throws -> [[String: Any]])?
@@ -260,6 +265,8 @@ final class HostController {
                         forceRefresh: forceRefresh
                     )
                 }
+                guard self.access?.url == access.url, self.access?.online == true else { return try .json([[String: Any]]()) } // Bareum
+                try BareumAdmission.check() // Bareum
             case ("POST", "/api/wake"):
                 response = try await handleWake(req)
             case ("POST", "/api/update/check"):

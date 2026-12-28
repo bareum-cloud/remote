@@ -338,6 +338,8 @@ enum PeerDiscovery {
     }
 
     private struct Snapshot {
+        let id = UUID() // Bareum
+        var nodeIDs: Set<String>? // Bareum
         var peers: [DesktopPeer]?
         var refreshed = Date.distantPast
         var observers: [Observer] = []
@@ -378,6 +380,13 @@ enum PeerDiscovery {
     private static let snapshotQueue = DispatchQueue(label: "TailRemote.peer-snapshot")
     private static var snapshots: [URL: Snapshot] = [:]
 
+    static func bareumInvalidate(_ url: URL = SettingsStore.defaultURL) { // Bareum
+        snapshotQueue.async { // Bareum
+            let old = snapshots.removeValue(forKey: url) // Bareum
+            for observer in old?.observers ?? [] { observer.completion(.failure(CancellationError())) } // Bareum
+        } // Bareum
+    } // Bareum
+    // Bareum
     static func discover(
         recent: [String: String],
         nodes: [TSAccess.Node]? = nil,
@@ -391,9 +400,10 @@ enum PeerDiscovery {
             state.observers.append(Observer(recent: recent, nodes: nodes, partial: onPartial, completion: completion))
             snapshots[wolCacheURL] = state
             guard !running else { return }
+            let id = state.id // Bareum
             sweep(nodes: nodes, wolCacheURL: wolCacheURL, onPartial: { partial, desktopNodes, cachedWOL in
                 snapshotQueue.async {
-                    guard var state = snapshots[wolCacheURL] else { return }
+                    guard var state = snapshots[wolCacheURL], state.id == id else { return } // Bareum
                     var mergedSnapshot = partial
                     if let existing = state.peers, !existing.isEmpty {
                         for peer in existing where !partial.contains(where: { $0.id == peer.id }) {
@@ -415,11 +425,12 @@ enum PeerDiscovery {
                 }
             }) { result in
                 snapshotQueue.async {
-                    guard var state = snapshots[wolCacheURL] else { return }
+                    guard var state = snapshots[wolCacheURL], state.id == id else { return } // Bareum
                     let observers = state.observers
                     state.observers = []
                     if case .success(let (peers, _, _)) = result {
                         state.peers = peers
+                        state.nodeIDs = nodes.map { Set($0.map(\.ID)) } // Bareum
                         state.refreshed = Date()
                     }
                     snapshots[wolCacheURL] = state
@@ -554,7 +565,7 @@ enum PeerDiscovery {
         let peers: [DesktopPeer] = try await withCheckedThrowingContinuation { cont in
             snapshotQueue.async {
                 let state = snapshots[wolCacheURL]
-                if !forceRefresh, let state, let peers = state.peers {
+                if !forceRefresh, let state, state.nodeIDs == Set(nodes.map(\.ID)), let peers = state.peers { // Bareum
                     cont.resume(returning: peers)
                     if Date().timeIntervalSince(state.refreshed) < 5 || !state.observers.isEmpty { return }
                     discover(recent: [:], nodes: nodes, wolCacheURL: wolCacheURL) { _ in }
@@ -563,6 +574,7 @@ enum PeerDiscovery {
                 }
             }
         }
-        return peersJSONPayload(peers: peers, nodes: nodes)
+        let ids = Set(nodes.map(\.ID)) // Bareum
+        return peersJSONPayload(peers: peers.filter { ids.contains($0.id) }, nodes: nodes) // Bareum
     }
 }

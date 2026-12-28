@@ -187,7 +187,7 @@ extension PlatformInputSession {
         } // Bareum
         primeKeyboardLayoutSnapshot() // Bareum
     } // Bareum
-
+    // Bareum
     func toggleKoreanInputSource() {
         guard !stopped else { return }
         let hasSnapshot = Self.layoutCacheLock.withLock { Self.cachedCurrentInputSourceID != nil }

@@ -194,6 +194,9 @@ final class BareumStatusMonitor {
 
     private func publish(_ status: BareumStatus) {
         guard status != current else { return }
+        if status.remoteBlocked != current.remoteBlocked || status.tailnetEnabled != current.tailnetEnabled {
+            PeerDiscovery.bareumInvalidate()
+        }
         current = status
         onChange?(status)
         NotificationCenter.default.post(name: Self.didChange, object: self)

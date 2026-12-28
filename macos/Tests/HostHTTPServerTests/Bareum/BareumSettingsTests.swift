@@ -178,6 +178,20 @@ final class BareumSettingsTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), data)
     }
 
+    func testOldSnapshotDoesNotReturnPeersFromAnotherTailnet() async throws {
+        func node(_ id: String) throws -> TSAccess.Node {
+            try XCTUnwrap(TSAccess.Node(dictionary: [
+                "ID": id, "HostName": id, "DNSName": id + ".example.", "OS": "macOS", "Online": false,
+            ]))
+        }
+        let lan = LANInterface(mac: "02:00:00:00:00:02", ip: "192.0.2.2", broadcast: "192.0.2.255", subnet: "192.0.2.0/24")
+        WakeOnLAN.cacheOnlinePeers(["first", "second"].map { DesktopPeer(id: $0, name: $0, available: true, lan: [lan]) }, to: url)
+        for id in ["first", "second"] {
+            let rows = try await PeerDiscovery.discoverJSONPayload(nodes: [node(id)], wolCacheURL: url)
+            XCTAssertEqual(rows.compactMap { $0["id"] as? String }, [id])
+        }
+    }
+
     func testMissingFileIsAFirstRun() async throws {
         let launch = Launch(url)
         XCTAssertTrue(launch.host.directConfig.enabled)
