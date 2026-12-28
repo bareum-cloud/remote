@@ -53,16 +53,26 @@ TailRemote 2.4.0(커밋 [`f35f252`](https://github.com/LewisOrton/tailremote/com
 
 ## 빌드하고 설치하기
 
+**AI 코딩 도구를 쓴다면** 조작할 Mac에서 아래 문장을 붙여 넣으십시오.
+
+```text
+https://github.com/bareum-cloud/remote/blob/main/INSTALL.ko.md 를 읽고 이 Mac에 Bareum Remote를 빌드해서 설치해 줘.
+```
+
+Bareum Remote는 조작할 Mac에, [Bareum Remote Viewer](https://github.com/bareum-cloud/remote-viewer)는 접속하는 쪽 Mac에 설치합니다.
+
+**직접 한다면** [INSTALL.ko.md](INSTALL.ko.md)를 따르십시오. 확인 방법, 서명, 되돌리기, 흔한 오류가 있습니다. 줄이면 다음과 같습니다.
+
 ```sh
 git clone https://github.com/bareum-cloud/remote.git bareum-remote
 cd bareum-remote
 ./tailrtc/scripts/build_mbedtls_min.sh
 app="$(./macos/bareum-package.sh)"
-./macos/bareum-install.sh "$app"
-open "$HOME/Applications/Bareum Remote.app"
+./macos/bareum-install.sh "$app" --applications-dir /Applications
+open "/Applications/Bareum Remote.app"
 ```
 
-`bareum-package.sh`는 앱을 빌드하고 만든 위치를 출력합니다. `bareum-install.sh`는 앱을 `~/Applications`에 넣고
+`bareum-package.sh`는 앱을 빌드하고 만든 위치를 출력합니다. `bareum-install.sh`는 앱을 정한 폴더(적지 않으면 `~/Applications`)에 넣고
 명령을 `~/.local/bin/bareum-remote`에 연결합니다. 명령을 찾지 못하면 `~/.local/bin`을 `PATH`에 넣으십시오.
 
 > [!WARNING]
@@ -70,7 +80,7 @@ open "$HOME/Applications/Bareum Remote.app"
 > `TailRemote.app`과 `tailremote` 명령을 바꿔 버립니다. `macos/build.sh`와 `macos/release.sh`도 TailRemote의 것입니다.
 
 **서명.** 인증서가 없으면 임시 서명을 합니다. 앱은 동작하지만 두 가지가 다릅니다. 잠금 화면에서 입력하는 「원격 잠금 해제」를 켤 수 없고,
-macOS가 새로 빌드한 앱을 다른 앱으로 보아 권한을 다시 허용해야 합니다. 가지고 있는 코드 서명 인증서를 쓰면 둘 다 해결됩니다.
+업데이트하면 macOS가 다른 앱으로 보아 권한을 다시 허용해야 합니다. 가지고 있는 코드 서명 인증서를 쓰면 둘 다 해결됩니다.
 
 ```sh
 app="$(BAREUM_SIGN_IDENTITY="인증서 이름" ./macos/bareum-package.sh)"
@@ -81,7 +91,7 @@ app="$(BAREUM_SIGN_IDENTITY="인증서 이름" ./macos/bareum-package.sh)"
 **제거.** 앱에서 「원격 잠금 해제」를 끄고 앱을 종료한 뒤 실행합니다.
 
 ```sh
-./macos/bareum-uninstall.sh
+./macos/bareum-uninstall.sh --applications-dir /Applications
 ```
 
 Tailscale 주소를 닫고, 로그인 시 실행을 풀고, 앱을 휴지통으로 옮깁니다. 설정은 `~/Library/Application Support/BareumRemoteHost/`에 남습니다.

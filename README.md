@@ -55,24 +55,35 @@ Tailscale address asks for no code.
 
 ## Build and install
 
+**With an AI coding tool**, paste this on the Mac you want to control:
+
+```text
+Read https://github.com/bareum-cloud/remote/blob/main/INSTALL.md and build and install Bareum Remote on this Mac.
+```
+
+Bareum Remote goes on the Mac you want to control. [Bareum Remote Viewer](https://github.com/bareum-cloud/remote-viewer) goes on the Mac
+you connect from.
+
+**By hand**, follow [INSTALL.md](INSTALL.md). It has the checks, signing, going back and common errors. In short:
+
 ```sh
 git clone https://github.com/bareum-cloud/remote.git bareum-remote
 cd bareum-remote
 ./tailrtc/scripts/build_mbedtls_min.sh
 app="$(./macos/bareum-package.sh)"
-./macos/bareum-install.sh "$app"
-open "$HOME/Applications/Bareum Remote.app"
+./macos/bareum-install.sh "$app" --applications-dir /Applications
+open "/Applications/Bareum Remote.app"
 ```
 
-`bareum-package.sh` builds the app and prints where it is. `bareum-install.sh` puts it in `~/Applications` and links the
-command at `~/.local/bin/bareum-remote`. Add `~/.local/bin` to your `PATH` if the command is not found.
+`bareum-package.sh` builds the app and prints where it is. `bareum-install.sh` puts it in the folder you name
+(`~/Applications` if you name none) and links the command at `~/.local/bin/bareum-remote`. Add `~/.local/bin` to your `PATH` if the command is not found.
 
 > [!WARNING]
 > Do not run `macos/install.sh`. It is TailRemote's script: it builds this source under TailRemote's name and replaces a
 > `TailRemote.app` in `~/Applications` and the `tailremote` command. `macos/build.sh` and `macos/release.sh` are TailRemote's too.
 
 **Signing.** Without a certificate the app is signed ad hoc. It works, with two limits: Remote Unlock (typing on the lock screen)
-stays off, and macOS treats every new build as a different app, so you have to allow the permissions again. To avoid both,
+stays off, and after an update macOS sees a different app, so you have to allow the permissions again. To avoid both,
 use a code signing certificate of your own:
 
 ```sh
@@ -85,7 +96,7 @@ previous app.
 **Uninstall.** Turn off **Remote unlock** in the app, quit it, then run:
 
 ```sh
-./macos/bareum-uninstall.sh
+./macos/bareum-uninstall.sh --applications-dir /Applications
 ```
 
 This closes the Tailscale address, turns off launch at login and moves the app to the Trash. Your settings stay in

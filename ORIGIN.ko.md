@@ -72,7 +72,7 @@ Bareum Remote에는 1.0과 1.1이 없습니다. 뷰어와 맞추어 1.2.0이 첫
 
 ### 파일
 
-이 문서를 더한 커밋을 기준으로, TailRemote `f35f252`와 견주어 70개를 만들고 58개를 고치고 1개를 지웠습니다.
+`INSTALL.md`를 더한 커밋을 기준으로, TailRemote `f35f252`와 견주어 72개를 만들고 58개를 고치고 1개를 지웠습니다.
 
 **새로 만든 것**
 
@@ -81,7 +81,7 @@ Bareum Remote에는 1.0과 1.1이 없습니다. 뷰어와 맞추어 1.2.0이 첫
 - `macos/bareum-install.sh`, `macos/bareum-package.sh`, `macos/bareum-uninstall.sh`
 - `scripts/bareum-installation.py`, `scripts/bareum-package.py`, `scripts/test-bareum-host.py`, `scripts/upstream-check.sh`
 - `docs/bareum/`: 5개
-- `CHANGELOG.bareum.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
+- `CHANGELOG.bareum.md`, `INSTALL.md`, `INSTALL.ko.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
 
 **고친 것**
 

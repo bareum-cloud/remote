@@ -73,7 +73,7 @@ The full list is in [CHANGELOG.bareum.md](CHANGELOG.bareum.md) (Korean).
 
 ### Files
 
-Compared with TailRemote `f35f252`, as of the commit that adds this page: 70 files added, 58 modified, 1 deleted.
+Compared with TailRemote `f35f252`, as of the commit that adds `INSTALL.md`: 72 files added, 58 modified, 1 deleted.
 
 **Added**
 
@@ -82,7 +82,7 @@ Compared with TailRemote `f35f252`, as of the commit that adds this page: 70 fil
 - `macos/bareum-install.sh`, `macos/bareum-package.sh`, `macos/bareum-uninstall.sh`
 - `scripts/bareum-installation.py`, `scripts/bareum-package.py`, `scripts/test-bareum-host.py`, `scripts/upstream-check.sh`
 - `docs/bareum/`: 5 files
-- `CHANGELOG.bareum.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
+- `CHANGELOG.bareum.md`, `INSTALL.md`, `INSTALL.ko.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
 
 **Modified**
 
