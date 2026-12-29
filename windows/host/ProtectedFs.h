@@ -502,37 +502,37 @@ inline bool isTrustedServicePrincipal(PSID sid) {
 }
 
 // Bareum
-inline bool isAdminOnlyDirectorySecurity(PSID owner, PACL dacl, PSECURITY_DESCRIPTOR sd) {
-    if (!owner || (!IsWellKnownSid(owner, WinLocalSystemSid) &&
-                   !IsWellKnownSid(owner, WinBuiltinAdministratorsSid))) return false;
-
-    SECURITY_DESCRIPTOR_CONTROL control{};
-    DWORD revision = 0;
-    if (!GetSecurityDescriptorControl(sd, &control, &revision) ||
-        (control & SE_DACL_PROTECTED) == 0) return false;
-    if (!dacl || !IsValidAcl(dacl) || dacl->AceCount != 2) return false;
-
-    bool system = false;
-    bool administrators = false;
-    for (DWORD i = 0; i < dacl->AceCount; ++i) {
-        void* raw = nullptr;
-        if (!GetAce(dacl, i, &raw)) return false;
-        const auto* header = static_cast<const ACE_HEADER*>(raw);
-        if (header->AceType != ACCESS_ALLOWED_ACE_TYPE ||
-            header->AceFlags != (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE)) return false;
-        auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
-        if (ace->Mask != FILE_ALL_ACCESS) return false;
-        PSID sid = &ace->SidStart;
-        system |= IsWellKnownSid(sid, WinLocalSystemSid) != FALSE;
-        administrators |= IsWellKnownSid(sid, WinBuiltinAdministratorsSid) != FALSE;
-    }
-    return system && administrators;
-}
-
+inline bool isAdminOnlyDirectorySecurity(PSID owner, PACL dacl, PSECURITY_DESCRIPTOR sd) { // Bareum
+    if (!owner || (!IsWellKnownSid(owner, WinLocalSystemSid) && // Bareum
+                   !IsWellKnownSid(owner, WinBuiltinAdministratorsSid))) return false; // Bareum
+// Bareum
+    SECURITY_DESCRIPTOR_CONTROL control{}; // Bareum
+    DWORD revision = 0; // Bareum
+    if (!GetSecurityDescriptorControl(sd, &control, &revision) || // Bareum
+        (control & SE_DACL_PROTECTED) == 0) return false; // Bareum
+    if (!dacl || !IsValidAcl(dacl) || dacl->AceCount != 2) return false; // Bareum
+// Bareum
+    bool system = false; // Bareum
+    bool administrators = false; // Bareum
+    for (DWORD i = 0; i < dacl->AceCount; ++i) { // Bareum
+        void* raw = nullptr; // Bareum
+        if (!GetAce(dacl, i, &raw)) return false; // Bareum
+        const auto* header = static_cast<const ACE_HEADER*>(raw); // Bareum
+        if (header->AceType != ACCESS_ALLOWED_ACE_TYPE || // Bareum
+            header->AceFlags != (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE)) return false; // Bareum
+        auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw); // Bareum
+        if (ace->Mask != FILE_ALL_ACCESS) return false; // Bareum
+        PSID sid = &ace->SidStart; // Bareum
+        system |= IsWellKnownSid(sid, WinLocalSystemSid) != FALSE; // Bareum
+        administrators |= IsWellKnownSid(sid, WinBuiltinAdministratorsSid) != FALSE; // Bareum
+    } // Bareum
+    return system && administrators; // Bareum
+} // Bareum
+// Bareum
 inline bool isTrustedSecurityObject(const std::wstring& path,
                                     bool expectDirectory,
                                     ACCESS_MASK forbiddenWriteMask,
-                                    bool allowInheritOnly,
+                                    bool allowInheritOnly, // Bareum
                                     bool adminOnlyDirectory = false) { // Bareum
     if (path.empty()) return false;
     const DWORD flags = (expectDirectory ? FILE_FLAG_BACKUP_SEMANTICS : 0u) | FILE_FLAG_OPEN_REPARSE_POINT;
@@ -610,14 +610,14 @@ inline bool hasTrustedDirectoryAncestors(const std::wstring& dir) { // Bareum
 }
 
 // Bareum
-inline bool isTrustedServiceDirectory(const std::wstring& dir) {
-    constexpr ACCESS_MASK kLeafWriteMask =
-        GENERIC_ALL | GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER |
-        FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_DELETE_CHILD | FILE_WRITE_ATTRIBUTES;
-    const auto norm = stripTrailingSeparators(normalize(dir));
-    return hasTrustedDirectoryAncestors(norm) && isTrustedSecurityObject(norm, true, kLeafWriteMask, false);
-}
-
+inline bool isTrustedServiceDirectory(const std::wstring& dir) { // Bareum
+    constexpr ACCESS_MASK kLeafWriteMask = // Bareum
+        GENERIC_ALL | GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER | // Bareum
+        FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_DELETE_CHILD | FILE_WRITE_ATTRIBUTES; // Bareum
+    const auto norm = stripTrailingSeparators(normalize(dir)); // Bareum
+    return hasTrustedDirectoryAncestors(norm) && isTrustedSecurityObject(norm, true, kLeafWriteMask, false); // Bareum
+} // Bareum
+// Bareum
 inline bool isTrustedServiceExecutable(const std::wstring& exePath) {
     if (exePath.empty() || !isAbsolute(exePath)) return false;
     const std::wstring norm = stripTrailingSeparators(normalize(exePath));
