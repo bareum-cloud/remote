@@ -60,6 +60,7 @@ public:
     bool isSoftwareCapture() const { return softwareGdiFallback_; }
     bool usingSecureGdi() const { return gdiSecureFallback_; } // Bareum
     bool receivedFrame() const { return received_; } // Bareum
+    bool cursorOnly() const { return cursorOnly_; } // Bareum
     bool hasCapturedFrame() const { return capturedFrame_ != nullptr; }
     uint32_t probedBridgePid() const { return probedBridgePid_; }
     void setSoftwareBridgeRecoveryPolicy(uint64_t probeDelayMs, uint32_t suppressedPid,
@@ -137,6 +138,7 @@ private:
     ULONGLONG nextHdrCheckAt_{};
     std::unique_ptr<WgcBridgeClient> wgcBridge_;
     bool received_ = false;
+    bool cursorOnly_ = false; // Bareum
     bool lastShowCursor_ = false;
     bool cursorEmbedded_ = false;
     const char* cursorShape_ = "default";

@@ -46,6 +46,10 @@ public:
         });
     }
 
+    void encoded(bool changed, const Desktop& desktop) {
+        policy.encoded(changed, desktop.cursorOnly());
+    }
+
     void encoderError() { diagnostics.encoderError(); }
 };
 

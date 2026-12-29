@@ -82,9 +82,8 @@ bool Desktop::tryEnableSecureGdiFallback(bool allowed, const DesktopSyncState& s
                                          HRESULT fallbackHr, const char* fallbackOp, std::string* err) {
     const UINT w = static_cast<UINT>(bounds_.right - bounds_.left);
     const UINT h = static_cast<UINT>(bounds_.bottom - bounds_.top);
-    if (allowed && ensureCompositedSurface(w, h)) {
+    if (allowed && (hdrOutput_ || ensureCompositedSurface(w, h))) { // Bareum
         resetCachedCaptureState();
-        hdrOutput_ = false;
         gdiSecureFallback_ = true;
         nextGdiCaptureAt_ = 0;
         return true;
@@ -98,6 +97,7 @@ bool Desktop::tryEnableSecureGdiFallback(bool allowed, const DesktopSyncState& s
 }
 
 CaptureResult Desktop::captureSecureGdi(unsigned timeout, bool showCursor, std::string* err) {
+    if (hdrOutput_) return CaptureResult::Recreate; // Bareum
     const auto sync = checkThreadInputDesktop();
     if (sync.mismatch) {
         return CaptureResult::DesktopSwitch;

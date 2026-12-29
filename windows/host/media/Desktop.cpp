@@ -575,7 +575,8 @@ bool Desktop::init(const Display& display, std::string* err, int targetWidth, in
         if (secureGdi) return tryEnableSecureGdiFallback(bareum::verifiedSecure(sync), sync, E_FAIL, "Open secure GDI surface", err); // Bareum
         const char* dupOp = "Duplicate desktop output";
         HRESULT dupHr = duplicateOutput(&dupOp);
-        if (FAILED(dupHr) && hdrOutput_ && downgradeToSdr()) {
+        if (FAILED(dupHr) && hdrOutput_) { // Bareum
+            if (!downgradeToSdr()) return setHrError(E_FAIL, "Create secure SDR output", err); // Bareum
             dupHr = duplicateOutput(&dupOp);
         }
         if (SUCCEEDED(dupHr)) {

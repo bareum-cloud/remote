@@ -99,24 +99,28 @@ struct SecureCapture {
         const auto raw = desktop.captureFrame(waitMs, cursor, &error);
         const auto seen = sample(raw);
         return result(seen.now, seen.input, seen.mismatch ? CaptureResult::DesktopSwitch : raw,
-                      desktop.receivedFrame(), desktop.usingSecureGdi(), errors, error);
+                      desktop.receivedFrame(), desktop.usingSecureGdi(), errors, error, desktop.cursorOnly());
+    }
+
+    // 커서 변경과 정지 화면 재전송은 새 화면을 인코더에 넘긴 증거가 아니다.
+    void encoded(bool changed, bool cursorOnly) {
+        if (changed && !cursorOnly) deadline = 0;
     }
 
     CaptureResult result(uint64_t now, Input input, CaptureResult captured,
-                         bool received, bool usingGdi, int& errors, std::string& error) {
+                         bool received, bool usingGdi, int& errors, std::string& error,
+                         bool cursorOnly = false) {
         using enum CaptureResult;
+        if (input == Input::Unknown && usingGdi) secure = true;
         if (!observe(input)) return captured;
         if (usingGdi && !gdi) {
             gdi = true;
             errors = 0;
             deadline = now + kSecureDesktopGraceMs;
         }
-        if (captured == Frame) {
-            deadline = 0;
-            return captured;
-        }
+        if (captured == Frame && !cursorOnly) return captured;
         // 정상 정지 화면은 기다리지 않는다. 복제가 끊기면 received가 지워진다.
-        if (captured != Timeout || !received)
+        if ((captured != Timeout && captured != Frame) || !received)
             deadline = startDeadlineOnce(deadline, now, kSecureDesktopGraceMs);
         const bool reopen = selectGdi(now, errors);
         if (captured == DesktopSwitch) return DesktopSwitch;

@@ -96,6 +96,7 @@ void Desktop::resetCachedCaptureState() {
 }
 
 CaptureResult Desktop::captureFrame(unsigned timeout, bool showCursor, std::string* err) {
+    cursorOnly_ = false; // Bareum
     cursorShape_ = querySystemCursorShape();
     if (softwareGdiFallback_) {
         return captureSoftwareGdi(timeout, showCursor, err);
@@ -299,6 +300,7 @@ CaptureResult Desktop::captureFrame(unsigned timeout, bool showCursor, std::stri
             return CaptureResult::Timeout;
         }
         if (showCursor != lastShowCursor_ && lastFrame_) {
+            cursorOnly_ = true; // Bareum
             lastShowCursor_ = showCursor;
             captureTimeNs_ = mediaNowNs();
             if (!convert(showCursor ? compositeCursor(lastFrame_.Get()) : lastFrame_.Get(), err))
@@ -393,6 +395,8 @@ CaptureResult Desktop::captureFrame(unsigned timeout, bool showCursor, std::stri
     lastShowCursor_ = showCursor;
     if (!convert(showCursor ? compositeCursor(texture.Get()) : texture.Get(), err))
         return CaptureResult::Error;
+    cursorOnly_ = info.LastPresentTime.QuadPart == 0; // Bareum
+    if (cursorOnly_ && secureDupDeadline_) return CaptureResult::Frame; // Bareum
     received_ = true;
     secureDupDeadline_ = 0;
     fallbackDupDeadline_ = 0;

@@ -446,6 +446,7 @@ VideoPipeline::VideoPipeline(Display display,
                             }
 
                             if (encOk) {
+                                captureWorker.encoded(changed, *desktop); // Bareum
                                 lastSent = now;
                                 if (!changed && settleRemaining > 0) --settleRemaining;
                                 encoded = true;

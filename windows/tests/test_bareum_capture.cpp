@@ -68,6 +68,8 @@ int main() {
     CHECK(step(2000, DesktopSwitch) == DesktopSwitch);
     CHECK(worker.open(2001, Secure, errors));
     CHECK(step(2020, Frame, true, true) == Frame);
+    CHECK(worker.deadline == 4000);
+    worker.encoded(true, false);
     CHECK(worker.gdi && !worker.deadline);
     CHECK(!useHdr(true, worker.gdi) && !useHdr(false, worker.gdi));
     CHECK(retryDelay(Recreate, true) == 150 && retryDelay(Recreate, false) == 0);
@@ -77,6 +79,7 @@ int main() {
     CHECK(!message.empty());
     CHECK(step(6150, Timeout, false, true) == Error);
     CHECK(step(6300, Frame, true, true) == Frame);
+    worker.encoded(true, false);
     CHECK(step(6400, DesktopSwitch, true, true, Default) == DesktopSwitch);
     CHECK(!worker.gdi && !worker.deadline);
     CHECK(useHdr(true, worker.gdi));
@@ -96,6 +99,7 @@ int main() {
             return CaptureResult::Timeout;
         }
         bool receivedFrame() const { return false; }
+        bool cursorOnly() const { return false; }
         bool usingSecureGdi() const { return false; }
     } desktop;
     worker = {};
@@ -109,6 +113,30 @@ int main() {
     CHECK(worker.capture(desktop, 100, false, errors, message, observe) == Recreate);
     CHECK(desktop.now == 2000 && worker.open(desktop.now, Secure, errors));
 
+    // HDR 복제에서 GDI를 고른 뒤 기존 객체를 버리고 SDR로 다시 연다.
+    worker = {};
+    CHECK(!worker.open(0, Secure, errors));
+    CHECK(step(30, Frame, true) == Frame);
+    worker.encoded(true, false);
+    CHECK(step(50, Recreate, false, true) == Recreate);
+    CHECK(worker.open(200, Secure, errors) && !useHdr(true, worker.gdi));
+    CHECK(worker.deadline == 2050);
+    CHECK(step(300, Frame, true, true) == Frame);
+    CHECK(worker.deadline == 2050);
+    worker.encoded(false, false);
+    CHECK(worker.deadline == 2050);
+    worker.encoded(true, false);
+    CHECK(!worker.deadline);
+
+    // 커서만 그린 그림이나 이전 그림 재전송은 복구 기한을 지우지 않는다.
+    worker = {};
+    CHECK(!worker.open(100, Secure, errors));
+    CHECK(worker.result(300, Secure, Frame, true, false, errors, message, true) == Frame);
+    worker.encoded(true, true);
+    CHECK(worker.deadline == 2100);
+    CHECK(worker.result(2100, Secure, Frame, true, false, errors, message, true) == Recreate);
+    CHECK(worker.open(2250, Secure, errors));
+
     // 한 객체에서 정상 정지 화면을 재전송하다가 복제가 끊긴다.
     worker = {};
     CHECK(step(0, Frame, true) == Frame);
@@ -118,6 +146,7 @@ int main() {
     CHECK(step(7001, Timeout) == Recreate);
     CHECK(worker.open(7002, Secure, errors));
     CHECK(step(7003, Frame, true, true) == Frame);
+    worker.encoded(true, false);
     CHECK(step(9100, Timeout, true, true) == Timeout);
     CHECK(worker.gdi && !worker.deadline);
 
@@ -156,9 +185,11 @@ int main() {
     }
     CHECK(!worker.open(0, Secure, errors));
     CHECK(step(1999, Frame, true) == Frame);
+    worker.encoded(true, false);
     CHECK(step(8000, Timeout, true) == Timeout);
     CHECK(!worker.gdi && !worker.deadline);
     CHECK(step(8100, Frame, true, true) == Frame);
+    worker.encoded(true, false);
     CHECK(worker.gdi && !worker.deadline);
     CHECK(step(8200, Recreate, true, true, Unknown) == Recreate);
     CHECK(worker.open(8201, Unknown, errors));

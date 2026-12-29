@@ -51,11 +51,11 @@ windows/CMakeLists.txt	3	1	빌드 버전과 캡처 및 업데이트 시험 등�
 windows/Version.rc.in	4	4	파일 버전과 제품 버전 구분
 windows/build.ps1	1	1	기본 빌드 버전 설정
 windows/host/HostRoutes.cpp	2	0	앱 업데이트 설치 거절 사유 반환
-windows/host/media/Desktop.cpp	12	8	보안 GDI 선택 전달과 출력 재조회 시 회전 검사
-windows/host/media/Desktop.h	7	4	작업과 캡처 간 결과 및 상태 전달
-windows/host/media/DesktopCapture.cpp	5	0	보안 GDI 우선 사용과 캡처 진단
-windows/host/media/DesktopGdi.cpp	3	1	화면 복귀와 범위 변경 시 재생성
-windows/host/rtc/RtcMedia.cpp	12	6	영상 작업에서 기한과 GDI 선택 유지 및 인코더 진단
+windows/host/media/Desktop.cpp	14	9	보안 GDI 선택 전달과 출력 재조회 시 회전 검사 및 SDR 초기화 실패 처리
+windows/host/media/Desktop.h	9	4	작업과 캡처 간 결과 및 커서 변경 상태 전달
+windows/host/media/DesktopCapture.cpp	9	0	보안 GDI 우선 사용과 커서 변경 구분 및 캡처 진단
+windows/host/media/DesktopGdi.cpp	5	3	HDR 출력에서 보안 GDI 전환과 화면 복귀 및 범위 변경 시 재생성
+windows/host/rtc/RtcMedia.cpp	13	6	영상 작업에서 기한과 GDI 선택 유지 및 인코더 결과 전달
 windows/host/updater/Updater.cpp	6	0	수동 및 자동 앱 업데이트 조회와 설치 차단
 windows/host/updater/UpdaterApply.cpp	3	0	다운로드와 설치 도우미 차단
 windows/panel/PanelDialogs.cpp	7	3	패널의 앱 업데이트 조회 및 설치 차단
