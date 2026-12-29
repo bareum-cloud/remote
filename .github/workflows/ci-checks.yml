@@ -25,6 +25,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Windows secure capture policy tests
+        run: |
+          test_dir="$(mktemp -d "${RUNNER_TEMP}/bareum-capture.XXXXXXXX")"
+          TMPDIR="${test_dir}" clang++ -std=c++20 windows/tests/test_bareum_capture.cpp -o "${test_dir}/capture"
+          "${test_dir}/capture"
       - name: Build Mbed TLS
         run: |
           prefix=$(./macos/bareum-package.sh --build-mbedtls)
