@@ -628,16 +628,19 @@ final class TailHTTPConnection: @unchecked Sendable {
         return false
     }
     private func send(_ response: HostResponse, head: Bool, close: Bool) async throws {
-        try await send(Self.formatHeader(response, close: close))
+        let header = Self.formatHeader(response, close: close) // Bareum
+        if response.file != nil { try await BareumHTTPWrite.send(header, over: connection) } // Bareum
+        else { try await send(header) } // Bareum
         guard !head else { return }
         if let file = response.file {
             var remaining = file.count
             while remaining > 0 {
+                try Task.checkCancellation() // Bareum
                 let count = min(65536, remaining)
                 let chunk = try await HTTPFileIO.run { try file.handle.read(upToCount: count) }
                 guard let data = chunk, !data.isEmpty else { throw FramingError(status: 500) }
                 try await pacer.pace(bytes: data.count)
-                try await send(data); remaining -= data.count
+                try await BareumHTTPWrite.send(data, over: connection); remaining -= data.count // Bareum
             }
         } else if !response.body.isEmpty { try await send(response.body) }
     }
