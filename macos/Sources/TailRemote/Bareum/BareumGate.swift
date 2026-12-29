@@ -117,7 +117,9 @@ extension HostHTTPServer {
         }
         if lane == .tailnet && (route == .control || (route == .device && !admission.authenticated)) {
             if r.method == "POST" { await admission.hooks.end(ip) }
-            var data: [String: Any] = ["viewing": await admission.hooks.viewing(ip)]
+            // Swift 6.3(Xcode 26)은 사전 리터럴 안의 await 를 배포 빌드에서 컴파일하다 죽는다.
+            let viewing = await admission.hooks.viewing(ip)
+            var data: [String: Any] = ["viewing": viewing]
             if route == .device { data["service"] = BareumIdentity.deviceService }
             do { return try .json(data) } catch { return .error("Device unavailable.", status: 500) }
         }
