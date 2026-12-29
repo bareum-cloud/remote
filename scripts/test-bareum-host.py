@@ -169,7 +169,8 @@ def check_virtual_display():
 
 def check_private_literals():
     diff = git("diff", "--unified=0", UPSTREAM, "--")
-    account = os.environ.get("USER", "")
+    # GitHub 실행기의 계정(runner)은 사람 이름이 아니라 소스의 낱말과 겹친다
+    account = "" if os.environ.get("GITHUB_ACTIONS") == "true" else os.environ.get("USER", "")
     doc_networks = tuple(map(ipaddress.ip_network, ["127.0.0.0/8", "0.0.0.0/32", "192.0.2.0/24",
                                                     "198.51.100.0/24", "203.0.113.0/24"]))
     for block in re.split(r"(?m)^diff --git ", diff)[1:]:
