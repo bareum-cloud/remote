@@ -34,8 +34,12 @@ GitHub Actions의 Bareum Windows 워크플로는 수동으로 실행합니다. �
 `2.5.1-bareum.<커밋 앞 12자리>`입니다. Git 이력이 없는 소스 꾸러미의 제품 버전은 `2.5.1-bareum.source`입니다.
 상태 표시의 버전은 2.5.1입니다.
 
-진단이 필요할 때만 `%ProgramData%\TailRemote\capture-diag.on`이라는 빈 파일을 둡니다. 같은 폴더에
-`capture-diag.log`와 `capture-diag.1.log`를 각각 최대 256 KiB까지 씁니다. 표시 파일을 치우면 기록을 멈춥니다.
+서비스를 실행하고 한 번 접속하면 `%ProgramData%\TailRemoteCaptureDiagnostics` 폴더를 SYSTEM과 관리자 전용으로 만듭니다.
+진단이 필요할 때 관리자 권한으로 그 폴더에 `capture-diag.on`이라는 빈 파일을 둡니다. 같은 폴더에 `capture-diag.log`와
+`capture-diag.1.log`를 각각 최대 256 KiB까지 씁니다. 표시 파일을 치우면 기록을 멈춥니다.
+이미 있는 폴더의 소유자나 접근 권한이 다르면 기록을 건너뜁니다. Windows 기본 설정에서는 보통 사용자도 `%ProgramData%` 아래
+같은 이름의 폴더를 먼저 만들 수 있으므로, 폴더를 미리 준비하려면 보통 사용자에게 기기를 내주기 전에 서비스로 한 번 접속합니다.
+서비스 없이 보통 사용자 권한으로 실행하면 기록을 건너뜁니다.
 화면 종류와 회전 각도, 화면과 그림 크기, 복제 및 획득 HRESULT, 캡처 방식의 변화와 초당 결과 합계를 한국 시각으로 기록합니다.
 `raw`는 원래 결과이고 `action`은 정책을 적용한 결과입니다. 기존 합계는 원래 결과를, `action`으로 시작하는 합계는 정책 적용 결과를 셉니다.
 획득 HRESULT는 기록 시점의 값이며 이 값만 달라지면 변화 기록을 추가하지 않습니다.

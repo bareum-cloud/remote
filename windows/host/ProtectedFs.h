@@ -501,10 +501,39 @@ inline bool isTrustedServicePrincipal(PSID sid) {
     return trusted;
 }
 
+// Bareum
+inline bool isAdminOnlyDirectorySecurity(PSID owner, PACL dacl, PSECURITY_DESCRIPTOR sd) {
+    if (!owner || (!IsWellKnownSid(owner, WinLocalSystemSid) &&
+                   !IsWellKnownSid(owner, WinBuiltinAdministratorsSid))) return false;
+
+    SECURITY_DESCRIPTOR_CONTROL control{};
+    DWORD revision = 0;
+    if (!GetSecurityDescriptorControl(sd, &control, &revision) ||
+        (control & SE_DACL_PROTECTED) == 0) return false;
+    if (!dacl || !IsValidAcl(dacl) || dacl->AceCount != 2) return false;
+
+    bool system = false;
+    bool administrators = false;
+    for (DWORD i = 0; i < dacl->AceCount; ++i) {
+        void* raw = nullptr;
+        if (!GetAce(dacl, i, &raw)) return false;
+        const auto* header = static_cast<const ACE_HEADER*>(raw);
+        if (header->AceType != ACCESS_ALLOWED_ACE_TYPE ||
+            header->AceFlags != (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE)) return false;
+        auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
+        if (ace->Mask != FILE_ALL_ACCESS) return false;
+        PSID sid = &ace->SidStart;
+        system |= IsWellKnownSid(sid, WinLocalSystemSid) != FALSE;
+        administrators |= IsWellKnownSid(sid, WinBuiltinAdministratorsSid) != FALSE;
+    }
+    return system && administrators;
+}
+
 inline bool isTrustedSecurityObject(const std::wstring& path,
                                     bool expectDirectory,
                                     ACCESS_MASK forbiddenWriteMask,
-                                    bool allowInheritOnly) {
+                                    bool allowInheritOnly,
+                                    bool adminOnlyDirectory = false) { // Bareum
     if (path.empty()) return false;
     const DWORD flags = (expectDirectory ? FILE_FLAG_BACKUP_SEMANTICS : 0u) | FILE_FLAG_OPEN_REPARSE_POINT;
     HANDLE raw = CreateFileW(path.c_str(), READ_CONTROL,
@@ -535,6 +564,7 @@ inline bool isTrustedSecurityObject(const std::wstring& path,
         ~LocalFreeGuard() { if (p) LocalFree(p); }
     } sdGuard{sd};
 
+    if (adminOnlyDirectory) return expectDirectory && isAdminOnlyDirectorySecurity(ownerSid, dacl, sd); // Bareum
     if (!ownerSid || !dacl || !IsValidAcl(dacl) || !isTrustedServicePrincipal(ownerSid)) return false;
     ACL_SIZE_INFORMATION aclInfo{};
     if (!GetAclInformation(dacl, &aclInfo, sizeof(aclInfo), AclSizeInformation) || aclInfo.AceCount == 0) return false;
@@ -555,7 +585,7 @@ inline bool isTrustedSecurityObject(const std::wstring& path,
     return true;
 }
 
-inline bool isTrustedServiceDirectory(const std::wstring& dir) {
+inline bool hasTrustedDirectoryAncestors(const std::wstring& dir) { // Bareum
     if (dir.empty() || !isAbsolute(dir)) return false;
     const std::wstring norm = stripTrailingSeparators(normalize(dir));
     const std::wstring root = rootPath(norm);
@@ -565,13 +595,8 @@ inline bool isTrustedServiceDirectory(const std::wstring& dir) {
          root[3] == L'\\' && isDriveLetter(root[4]) && root[5] == L':' && root[6] == L'\\');
     if (!isLocalDrive) return false;
 
-    constexpr ACCESS_MASK kLeafWriteMask =
-        GENERIC_ALL | GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER |
-        FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_DELETE_CHILD | FILE_WRITE_ATTRIBUTES;
     constexpr ACCESS_MASK kAncestorWriteMask =
         GENERIC_ALL | GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER | FILE_DELETE_CHILD;
-
-    if (!isTrustedSecurityObject(norm, true, kLeafWriteMask, false)) return false;
 
     std::wstring cur = norm;
     for (;;) {
@@ -582,6 +607,15 @@ inline bool isTrustedServiceDirectory(const std::wstring& dir) {
         cur = parent;
     }
     return true;
+}
+
+// Bareum
+inline bool isTrustedServiceDirectory(const std::wstring& dir) {
+    constexpr ACCESS_MASK kLeafWriteMask =
+        GENERIC_ALL | GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER |
+        FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_DELETE_CHILD | FILE_WRITE_ATTRIBUTES;
+    const auto norm = stripTrailingSeparators(normalize(dir));
+    return hasTrustedDirectoryAncestors(norm) && isTrustedSecurityObject(norm, true, kLeafWriteMask, false);
 }
 
 inline bool isTrustedServiceExecutable(const std::wstring& exePath) {

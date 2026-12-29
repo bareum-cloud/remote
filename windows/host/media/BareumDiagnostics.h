@@ -11,9 +11,44 @@ namespace tv::bareum {
 inline std::wstring diagnosticsFolder() {
     PWSTR root = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &root))) return {};
-    auto folder = fs::join(root, L"TailRemote");
+    auto folder = fs::join(root, L"TailRemoteCaptureDiagnostics");
     CoTaskMemFree(root);
     return folder;
+}
+
+inline bool prepareDiagnosticsFolder(const std::wstring& folder) {
+    if (!fs::isCurrentProcessElevated() || !fs::hasTrustedDirectoryAncestors(folder)) return false;
+    if (GetFileAttributesW(folder.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        const auto sddl = L"O:BA" + fs::buildProtectedStagingSddl(true, {});
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1,
+                                                                   &sd, nullptr)) return false;
+        SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), sd, FALSE};
+        const bool created = CreateDirectoryW(folder.c_str(), &security) != FALSE;
+        const DWORD error = created ? ERROR_SUCCESS : GetLastError();
+        LocalFree(sd);
+        if (!created && error != ERROR_ALREADY_EXISTS) return false;
+    }
+    // 이미 있는 폴더의 권한은 고치지 않는다. 안에 든 파일의 권한은 그대로 남기 때문이다.
+    return fs::isTrustedSecurityObject(folder, /*expectDirectory=*/true, /*forbiddenWriteMask=*/0,
+                                       /*allowInheritOnly=*/false, /*adminOnlyDirectory=*/true);
+}
+
+inline bool diagnosticsEnabled(const std::wstring& folder) {
+    return prepareDiagnosticsFolder(folder) && fs::isRegularFile(fs::join(folder, L"capture-diag.on"));
+}
+
+inline HANDLE openDiagnosticsLog(const std::wstring& path) {
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)",
+                                                               SDDL_REVISION_1, &sd, nullptr)) {
+        return INVALID_HANDLE_VALUE;
+    }
+    SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), sd, FALSE};
+    HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA | FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
+                              &security, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    LocalFree(sd);
+    return file;
 }
 
 // 기록 대상은 고정된 이름 두 개다. 링크나 여러 이름을 가진 파일에는 쓰지 않는다.
@@ -25,8 +60,7 @@ inline void appendDiagnostics(const std::wstring& folder, const char* line, DWOR
     if (fs::isPathOrAncestorReparsePoint(active) || fs::isReparsePoint(previous) ||
         !fs::isRegularFile(fs::join(folder, L"capture-diag.on"))) return;
     for (int i = 0; i < 2; ++i) {
-        HANDLE file = CreateFileW(active.c_str(), FILE_APPEND_DATA | FILE_READ_ATTRIBUTES,
-                                  FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        HANDLE file = openDiagnosticsLog(active);
         if (file == INVALID_HANDLE_VALUE) return;
         BY_HANDLE_FILE_INFORMATION info{};
         if (!GetFileInformationByHandle(file, &info) || info.nNumberOfLinks != 1 ||
@@ -72,7 +106,7 @@ public:
         if (seen.now >= nextCheck) {
             nextCheck = seen.now + 1000;
             if (folder.empty()) folder = diagnosticsFolder();
-            enabled = !folder.empty() && fs::isRegularFile(fs::join(folder, L"capture-diag.on"));
+            enabled = diagnosticsEnabled(folder);
             if (!enabled) {
                 log = {};
                 return;
