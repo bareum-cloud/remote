@@ -51,6 +51,7 @@ windows/CMakeLists.txt	3	1	빌드 버전과 캡처 및 업데이트 시험 등�
 windows/Version.rc.in	4	4	파일 버전과 제품 버전 구분
 windows/build.ps1	1	1	기본 빌드 버전 설정
 windows/host/HostRoutes.cpp	2	0	앱 업데이트 설치 거절 사유 반환
+windows/host/ProtectedFs.h	41	7	캡처 진단 폴더의 소유자와 관리자 전용 접근 권한 확인
 windows/host/media/Desktop.cpp	14	9	보안 GDI 선택 전달과 출력 재조회 시 회전 검사 및 SDR 초기화 실패 처리
 windows/host/media/Desktop.h	9	4	작업과 캡처 간 결과 및 커서 변경 상태 전달
 windows/host/media/DesktopCapture.cpp	9	0	보안 GDI 우선 사용과 복제의 첫 전체 그림 및 커서 변경 구분과 캡처 진단
