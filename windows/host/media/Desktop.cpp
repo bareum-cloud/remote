@@ -1,6 +1,7 @@
 #include "Desktop.h"
 #include "CapturePolicy.h"
 #include "DesktopSync.h"
+#include "BareumDesktop.h" // Bareum
 #include "GraphicsCapture.h"
 #include "WgcTrayBridge.h"
 #include <d3d10.h>
@@ -379,9 +380,9 @@ bool Desktop::queryLiveOutputHdr(LUID adapterLuid, const std::wstring& deviceNam
 }
 
 std::unique_ptr<Desktop> Desktop::create(const Display& display, std::string* err,
-                                         int targetWidth, int targetHeight, bool hdrOutput) {
+                                         int targetWidth, int targetHeight, bool hdrOutput, bool secureGdi) { // Bareum
     std::unique_ptr<Desktop> d(new Desktop());
-    if (!d->init(display, err, targetWidth, targetHeight, hdrOutput)) return nullptr;
+    if (!d->init(display, err, targetWidth, targetHeight, hdrOutput, secureGdi)) return nullptr; // Bareum
     return d;
 }
 
@@ -416,7 +417,8 @@ bool Desktop::resizeOutput(int width, int height, std::string* err) {
     return !capturedFrame_ || convert(capturedFrame_.Get(), err);
 }
 
-bool Desktop::init(const Display& display, std::string* err, int targetWidth, int targetHeight, bool hdrOutput) {
+bool Desktop::init(const Display& display, std::string* err, int targetWidth, int targetHeight, bool hdrOutput, bool secureGdi) { // Bareum
+    if (!bareum::prepareOpen(display, secureGdi, hdrOutput, err)) return false; // Bareum
     bounds_ = display.bounds;
     displayName_ = display.name;
     monitorCapture_ = !display.window;
@@ -492,14 +494,14 @@ bool Desktop::init(const Display& display, std::string* err, int targetWidth, in
     if (!setHrError(context_.As(&protection), "D3D multithread protection", err)) return false;
     protection->SetMultithreadProtected(TRUE);
     DXGI_MODE_ROTATION rotation = display.rotation;
-    if (outputDevice_) {
+    if (outputDevice_ && !secureGdi) { // Bareum
         DXGI_OUTPUT_DESC desc{};
         if (!setHrError(outputDevice_->GetDesc(&desc), "Get display geometry", err)) return false;
         monitor_ = desc.Monitor;
         rotation = desc.Rotation;
     }
-    hdr_ = display.hdr;
-    if (monitorCapture_) {
+    hdr_ = bareum::useHdr(display.hdr, secureGdi); // Bareum
+    if (monitorCapture_ && !secureGdi) { // Bareum
         hdr_ = queryLiveOutputHdr(adapterLuid_, displayName_, outputDevice_.Get(), hdr_);
     }
     hdrOutput_ = hdrOutput && hdr_ && monitorCapture_;
@@ -564,12 +566,13 @@ bool Desktop::init(const Display& display, std::string* err, int targetWidth, in
     if (display.window) {
         graphics_ = GraphicsCapture::create(monitor_, device_.Get(), display.window, false, false, err, nullptr, hdr_);
         if (!graphics_) return false;
-    } else if (isSecureDesktopActive()) {
+    } else if (secureGdi || isSecureDesktopActive()) { // Bareum
         const auto sync = checkThreadInputDesktop();
         if (sync.mismatch) {
             setHrError(HRESULT_FROM_WIN32(ERROR_BUSY), "Switch to secure desktop", err);
             return false;
         }
+        if (secureGdi) return tryEnableSecureGdiFallback(bareum::verifiedSecure(sync), sync, E_FAIL, "Open secure GDI surface", err); // Bareum
         const char* dupOp = "Duplicate desktop output";
         HRESULT dupHr = duplicateOutput(&dupOp);
         if (FAILED(dupHr) && hdrOutput_ && downgradeToSdr()) {
@@ -637,6 +640,7 @@ HRESULT Desktop::duplicateOutput(const char** opOut) {
         }
     }
     auto tryDup = [&]() -> HRESULT {
+        if (auto hr = bareum::checkRotation(outputDevice_.Get()); FAILED(hr)) return hr; // Bareum
         if (hdrOutput_) {
             ComPtr<IDXGIOutput5> output5;
             if (FAILED(outputDevice_.As(&output5)) || !output5) {
@@ -677,6 +681,6 @@ HRESULT Desktop::duplicateOutput(const char** opOut) {
         }
     }
     if (FAILED(hr) && opOut) *opOut = "Duplicate desktop output";
-    return hr;
+    return bareum::duplicationResult(hr); // Bareum
 }
 } // namespace tv

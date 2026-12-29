@@ -1,8 +1,10 @@
 #pragma once
+#include "BareumCapture.h" // Bareum
 
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <wrl/client.h>
+#include "BareumTrace.h" // Bareum
 
 #include <cstdint>
 #include <memory>
@@ -36,17 +38,16 @@ std::vector<Display> displays(std::string* err = nullptr);
 std::string formatHr(HRESULT result, const char* operation);
 inline bool setHrError(HRESULT result, const char* operation, std::string* err) {
     if (SUCCEEDED(result)) return true;
+    bareum::recordFailure(result); // Bareum
     if (err) *err = formatHr(result, operation);
     return false;
 }
-
-enum class CaptureResult { Timeout, Frame, Recreate, DesktopSwitch, Error };
 
 class Desktop {
 public:
     static std::unique_ptr<Desktop> create(const Display& display, std::string* err = nullptr,
                                            int targetWidth = 0, int targetHeight = 0,
-                                           bool hdrOutput = false);
+                                           bool hdrOutput = false, bool secureGdi = false); // Bareum
     ~Desktop();
     // Acquires and converts on the same D3D11 device.
     CaptureResult captureFrame(unsigned timeout, bool showCursor = false, std::string* err = nullptr);
@@ -57,6 +58,8 @@ public:
     ID3D11Texture2D* texture() const { return surface_.Get(); }
     const uint8_t* nv12Data() const { return softwareGdiFallback_ ? nv12Buffer_.data() : nullptr; }
     bool isSoftwareCapture() const { return softwareGdiFallback_; }
+    bool usingSecureGdi() const { return gdiSecureFallback_; } // Bareum
+    bool receivedFrame() const { return received_; } // Bareum
     bool hasCapturedFrame() const { return capturedFrame_ != nullptr; }
     uint32_t probedBridgePid() const { return probedBridgePid_; }
     void setSoftwareBridgeRecoveryPolicy(uint64_t probeDelayMs, uint32_t suppressedPid,
@@ -79,7 +82,7 @@ private:
     static bool queryLiveOutputHdr(LUID adapterLuid, const std::wstring& deviceName,
                                    IDXGIOutput1* fallbackOutput, bool currentHdr);
     static bool isSecureDesktopActive();
-    bool init(const Display& display, std::string* err, int targetWidth, int targetHeight, bool hdrOutput);
+    bool init(const Display& display, std::string* err, int targetWidth, int targetHeight, bool hdrOutput, bool secureGdi); // Bareum
     bool openBridge(bool showCursor);
     ULONGLONG firstWgcFrameBy_{};
     ULONGLONG nextBridgeRetryAt_{};

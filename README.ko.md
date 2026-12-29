@@ -167,7 +167,9 @@ Tailscale 링크에는 코드가 없습니다.
 ## 지원 범위
 
 - **지원하는 것:** `macos/`의 Mac 앱과 그 앱이 보내는 웹 화면입니다.
-- **고치지 않았고 지원하지 않는 것:** `windows/`와 `linux/`입니다. TailRemote의 코드 그대로입니다. 그 운영체제에서는
+- **Windows 시험판**은 TailRemote 2.5.1의 이름과 설정, 포트, 서비스를 유지합니다. 회전 화면의 PIN 캡처를 고쳤고
+  앱 업데이트는 껐습니다. 가상 디스플레이 드라이버 목록은 계속 조회합니다. [시험과 원복 안내](docs/bareum/windows.md)를 확인하십시오.
+- `linux/`는 원본 그대로이며 지원하지 않습니다. Linux에서는
   [TailRemote](https://github.com/LewisOrton/tailremote)를 쓰십시오.
 - `SKILL.md`, `docs/DEVELOPMENT.md`, `docs/i18n/`은 TailRemote의 문서입니다. 첫머리에 안내 한 줄만 더하고 그대로 두었습니다. 이 앱이
   아니라 TailRemote를 설명하고 설치하는 글입니다.

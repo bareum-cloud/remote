@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
-set(TAILREMOTE_VERSION "2.0.0" CACHE STRING "Release version (e.g. 1.0.2 or v1.0.2)")
+include(Bareum.cmake) # // Bareum
+set(TAILREMOTE_VERSION "2.5.1" CACHE STRING "Release version (e.g. 1.0.2 or v1.0.2)") # // Bareum
 string(REGEX REPLACE "^[vV]" "" _tv_ver "${TAILREMOTE_VERSION}")
 if(_tv_ver MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
   set(TV_NUMERIC_VERSION "${CMAKE_MATCH_1}")
@@ -212,6 +213,7 @@ endif()
 option(TAILREMOTE_BUILD_TESTS "Build Windows unit tests" OFF)
 if(TAILREMOTE_BUILD_TESTS)
   enable_testing()
+  bareum_tests() # // Bareum
 
   add_executable(test_media_clock ../tests/media/media_clock_contract.c)
   target_include_directories(test_media_clock PRIVATE ../shared)

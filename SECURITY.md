@@ -25,7 +25,8 @@ not paste it as it is. Do not attach memory dumps.
 
 Fixes go into the latest version only. There is no ready-made download yet, so a fix reaches you when you build the new source.
 
-`windows/` and `linux/` are TailRemote's code, unchanged. We do not build or support them.
+The unsigned Windows test build shares TailRemote's settings and service. App updates are disabled.
+The Windows test build and unchanged Linux code are outside Mac support.
 
 If the problem is also in [TailRemote](https://github.com/LewisOrton/tailremote) itself, please report it to that project too, in
 the way it describes there.

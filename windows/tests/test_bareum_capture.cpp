@@ -1,0 +1,168 @@
+#include "../host/media/BareumCapture.h"
+#include "../host/updater/BareumUpdates.h"
+#include <cstdio>
+#include <cstdlib>
+
+using namespace tv;
+using namespace tv::bareum;
+#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "failed at %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+
+int main() {
+    namespace updates = tv::updater::bareum;
+    CHECK(!updates::appUpdatesAllowed());
+    const auto check = updates::unavailableCheck("2.5.1");
+    CHECK(!check.ok && !check.updateAvailable && check.currentVersion == "2.5.1" && !check.error.empty());
+    CHECK(!updates::unavailableInstall().ok && updates::unavailableInstall().error == check.error);
+    using enum CaptureResult;
+    using enum Input;
+    CHECK(!rotated(0) && !rotated(1));
+    struct Desc { unsigned Rotation; } desc{};
+    struct Output {
+        unsigned rotation;
+        long GetDesc(Desc* out) { out->Rotation = rotation; return 0; }
+    } first{1}, refreshed{4};
+    CHECK(rotationStatus(&first, desc, -1) == 0);
+    CHECK(shouldRetryDuplicateOutputRefresh(0x887A0002L));
+    for (unsigned r : {2u, 3u, 4u}) {
+        refreshed.rotation = r;
+        CHECK(rotationStatus(&refreshed, desc, -1) == -1);
+        CHECK(desc.Rotation == r);
+    }
+    struct Sync { bool attachedToInput, mismatch, isSecure; };
+    CHECK(verifiedSecure(Sync{true, false, true}));
+    CHECK(!verifiedSecure(Sync{false, true, true}));
+    CHECK(inputKind(Sync{false, false, false}) == Unknown);
+    CHECK(inputKind(Sync{false, true, false}) == Default);
+    const Sync attached{true, false, true};
+    CHECK(openMode(false, true, attached) == OpenMode::SecureGdi);
+    CHECK(openMode(false, true, Sync{false, false, false}) == OpenMode::Retry);
+    CHECK(openMode(false, true, Sync{true, false, false}) == OpenMode::Normal);
+    CHECK(openMode(true, true, attached) == OpenMode::Normal);
+    CHECK(openMode(false, false, attached) == OpenMode::Normal);
+    CHECK(classifyDuplicationError(0x887A0004L) == DuplicationErrorKind::Permanent);
+    CHECK(shouldActivateSecureGdiFallback(DuplicationErrorKind::Permanent, false, true));
+    CHECK(!shouldActivateSecureGdiFallback(DuplicationErrorKind::Permanent, true, false));
+
+    struct Rect { int left, top, right, bottom; };
+    Rect a{0,0,1200,1920};
+    CHECK(!boundsChanged(true, a, a));
+    CHECK(boundsChanged(false, a, a));
+    CHECK(boundsChanged(true, a, Rect{1,0,1201,1920}));
+    CHECK(boundsChanged(true, a, Rect{0,0,1920,1200}));
+
+    int errors = 0;
+    std::string message;
+    SecureCapture worker;
+    auto step = [&](uint64_t ms, CaptureResult result, bool received = false,
+                    bool gdi = false, Input input = Secure) {
+        return worker.result(ms, input, result, received, gdi, errors, message);
+    };
+    CHECK(!worker.open(0, Secure, errors));
+    for (int i = 0; i < 1000; ++i) {
+        CHECK(step(i, Recreate) == Recreate);
+        CHECK(!worker.open(i, Secure, errors));
+    }
+    CHECK(step(1200, DesktopSwitch) == DesktopSwitch);
+    CHECK(!worker.open(1500, Unknown, errors));
+    CHECK(!worker.open(1999, Secure, errors));
+    CHECK(step(2000, DesktopSwitch) == DesktopSwitch);
+    CHECK(worker.open(2001, Secure, errors));
+    CHECK(step(2020, Frame, true, true) == Frame);
+    CHECK(worker.gdi && !worker.deadline);
+    CHECK(!useHdr(true, worker.gdi) && !useHdr(false, worker.gdi));
+    CHECK(retryDelay(Recreate, true) == 150 && retryDelay(Recreate, false) == 0);
+    CHECK(step(4000, Recreate, true, true) == Recreate);
+    CHECK(worker.open(4001, Secure, errors));
+    CHECK(step(6000, Recreate, false, true) == Error);
+    CHECK(!message.empty());
+    CHECK(step(6150, Timeout, false, true) == Error);
+    CHECK(step(6300, Frame, true, true) == Frame);
+    CHECK(step(6400, DesktopSwitch, true, true, Default) == DesktopSwitch);
+    CHECK(!worker.gdi && !worker.deadline);
+    CHECK(useHdr(true, worker.gdi));
+    CHECK(!worker.open(6500, Secure, errors));
+    CHECK(step(7100, Timeout, false, false, Default) == Timeout);
+    CHECK(!worker.deadline);
+    CHECK(!worker.open(8000, Secure, errors));
+    CHECK(step(9999, Timeout) == Timeout);
+    CHECK(step(10000, Timeout) == Recreate);
+    CHECK(worker.open(10001, Secure, errors));
+
+    // 실제 작업의 호출 순서로 한 객체가 계속 ACCESS_LOST 이후 Timeout만 돌려준다.
+    struct LostCapture {
+        uint64_t now = 0;
+        CaptureResult captureFrame(unsigned wait, bool, std::string*) {
+            now += wait;
+            return CaptureResult::Timeout;
+        }
+        bool receivedFrame() const { return false; }
+        bool usingSecureGdi() const { return false; }
+    } desktop;
+    worker = {};
+    CHECK(!worker.open(0, Secure, errors));
+    auto observe = [&](CaptureResult raw) {
+        CHECK(raw == Timeout);
+        return Observation{desktop.now, Secure, false};
+    };
+    for (int i = 0; i < 19; ++i)
+        CHECK(worker.capture(desktop, 100, false, errors, message, observe) == Timeout);
+    CHECK(worker.capture(desktop, 100, false, errors, message, observe) == Recreate);
+    CHECK(desktop.now == 2000 && worker.open(desktop.now, Secure, errors));
+
+    // 한 객체에서 정상 정지 화면을 재전송하다가 복제가 끊긴다.
+    worker = {};
+    CHECK(step(0, Frame, true) == Frame);
+    for (int i = 250; i <= 5000; i += 250) CHECK(step(i, Timeout, true) == Timeout);
+    CHECK(!worker.deadline);
+    for (int i = 5001; i < 7001; ++i) CHECK(step(i, Timeout) == Timeout);
+    CHECK(step(7001, Timeout) == Recreate);
+    CHECK(worker.open(7002, Secure, errors));
+    CHECK(step(7003, Frame, true, true) == Frame);
+    CHECK(step(9100, Timeout, true, true) == Timeout);
+    CHECK(worker.gdi && !worker.deadline);
+
+    // 생성 실패의 15번째 결과를 기존 종료 검사보다 먼저 처리한다.
+    worker = {};
+    for (int i = 0; i < 15; ++i) {
+        const auto now = i * 150;
+        const bool useGdi = worker.open(now, Secure, errors);
+        if (i == 14) {
+            CHECK(useGdi && errors == 0);
+            break;
+        }
+        CHECK(!useGdi);
+        bool recreate = false;
+        CHECK(worker.openFailed({uint64_t(now), Secure, false}, errors, message, recreate));
+        CHECK(!recreate);
+        ++errors;
+        CHECK(errors < 15);
+    }
+    CHECK(errors == 0 && worker.open(2100, Secure, errors));
+    worker = {};
+    CHECK(!worker.open(0, Secure, errors));
+    errors = 14;
+    bool recreate = false;
+    CHECK(!worker.openFailed({2100, Secure, false}, errors, message, recreate));
+    CHECK(recreate);
+    CHECK(errors == 0 && worker.open(2100, Secure, errors));
+    message = "BitBlt failed";
+    CHECK(step(4100, Error, false, true) == Error && message == "BitBlt failed");
+
+    for (auto input : {Default, Window}) {
+        worker = {};
+        CHECK(!worker.open(0, input, errors));
+        CHECK(step(2001, Timeout, false, false, input) == Timeout);
+        CHECK(!worker.gdi && !worker.deadline);
+    }
+    CHECK(!worker.open(0, Secure, errors));
+    CHECK(step(1999, Frame, true) == Frame);
+    CHECK(step(8000, Timeout, true) == Timeout);
+    CHECK(!worker.gdi && !worker.deadline);
+    CHECK(step(8100, Frame, true, true) == Frame);
+    CHECK(worker.gdi && !worker.deadline);
+    CHECK(step(8200, Recreate, true, true, Unknown) == Recreate);
+    CHECK(worker.open(8201, Unknown, errors));
+    CHECK(step(8300, DesktopSwitch, false, false, Default) == DesktopSwitch);
+    CHECK(!worker.gdi && !worker.deadline);
+    std::puts("Secure capture tests passed");
+}

@@ -73,7 +73,7 @@ The full list is in [CHANGELOG.bareum.md](CHANGELOG.bareum.md) (Korean).
 
 ### Files
 
-The list below records the changes from TailRemote `28e6ea6` through Bareum Remote 1.3.0.
+The list covers Bareum Remote 1.3.0 and the experimental Windows build based on TailRemote `28e6ea6`.
 
 **Added**
 
@@ -83,10 +83,15 @@ The list below records the changes from TailRemote `28e6ea6` through Bareum Remo
 - `macos/bareum-install.sh`, `macos/bareum-package.sh`, `macos/bareum-uninstall.sh`
 - `scripts/bareum-installation.py`, `scripts/bareum-package.py`, `scripts/test-bareum-host.py`, `scripts/upstream-check.sh`
 - `scripts/bareum_artwork.py`, `scripts/bareum_source_offer.py`, `scripts/bareum-source.css` and `scripts/test-bareum-package.py`
-- `docs/bareum/`: 7 files
+- `docs/bareum/` includes the [Windows test and rollback notes](docs/bareum/windows.md).
+- `.github/workflows/bareum-windows.yml` adapts the upstream Windows build for manual runs.
+- `windows/Bareum.cmake`, `Bareum*.h` under `windows/host/` and `windows/tests/test_bareum_*.cpp`
 - `CHANGELOG.bareum.md`, `INSTALL.md`, `INSTALL.ko.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
 
 **Modified**
+
+- The Windows host and panel change secure desktop capture and disable application updates. The Windows build
+  scripts and version resource identify test builds. [Changed lines](docs/bareum/원본-고친-줄.tsv) lists each modified file.
 
 - `macos/Sources/TailRemote/`: 30 files. `macos/Sources/VirtualDisplay/`: 2 files. `macos/Tests/HostHTTPServerTests/`: 11 files.
   Every line we added to these ends with `// Bareum`
@@ -114,7 +119,7 @@ git diff --no-renames --name-status 28e6ea60d7825843161a8447ddccc0a96d4c4b8b HEA
 
 Identical to TailRemote `28e6ea6`, by `git diff`:
 
-- the folders `windows/`, `linux/`, `tailrtc/` and `shared/`
+- the folders `linux/`, `tailrtc/` and `shared/`
 - `LICENSE`, `THIRD_PARTY_LICENSES.md` and `CHANGELOG.md`
 - `docs/assets/`, the original files in `macos/Packaging/`, `macos/Package.swift`, `macos/install.sh` and `macos/release.sh`
 
@@ -132,7 +137,7 @@ sponsored by or supported by** any of them. Their names are used here to state w
 | `web/icon-180.png` | TailRemote's icon | Replaced by a 180 × 180 PNG of Bareum Remote's artwork for the web app manifest and Apple touch icon |
 | `macos/Packaging/TailRemote.icns` | TailRemote's icon | No. The packaging script draws our own icon over it. Only the file name stays |
 | Mac menu bar icon | Drawn from TailRemote's logo in the original app | The app uses a monochrome version of Bareum Remote's artwork |
-| `docs/assets/`, `windows/Packaging/TailRemote.ico` | TailRemote's artwork | No. They are in the repository only |
+| `docs/assets/`, `windows/Packaging/TailRemote.ico` | TailRemote's artwork | The Windows build uses the original Windows icon |
 
 The Swift module and some internal names are still `TailRemote`.
 Packaging checks SHA-256 hashes for the original artwork and verifies the bundled icons, web app manifest and startup screen references.

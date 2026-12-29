@@ -2,6 +2,7 @@
 #include "MediaClock.h"
 #include "CapturePolicy.h"
 #include "DesktopSync.h"
+#include "BareumDesktop.h" // Bareum
 #include "GraphicsCapture.h"
 #include "WgcTrayBridge.h"
 #include <algorithm>
@@ -107,7 +108,7 @@ CaptureResult Desktop::captureSecureGdi(unsigned timeout, bool showCursor, std::
         return CaptureResult::Error;
     }
     if (!sync.isSecure) {
-        return CaptureResult::Timeout;
+        return CaptureResult::Recreate; // Bareum
     }
     const ULONGLONG now = GetTickCount64();
     if (showCursor == lastShowCursor_ && nextGdiCaptureAt_ != 0 && now < nextGdiCaptureAt_) {
@@ -118,6 +119,7 @@ CaptureResult Desktop::captureSecureGdi(unsigned timeout, bool showCursor, std::
             return CaptureResult::Timeout;
         }
     }
+    if (bareum::monitorChanged(monitor_, bounds_)) return CaptureResult::Recreate; // Bareum
     const UINT w = static_cast<UINT>(bounds_.right - bounds_.left);
     const UINT h = static_cast<UINT>(bounds_.bottom - bounds_.top);
     if (!ensureCompositedSurface(w, h)) {

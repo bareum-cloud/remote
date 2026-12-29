@@ -2,6 +2,7 @@
 #include "../media/MediaClock.h"
 #include "../media/CapturePolicy.h"
 #include "../media/DesktopSync.h"
+#include "../media/BareumWorker.h" // Bareum
 #include "media_clock.h"
 #include <roapi.h>
 #include <algorithm>
@@ -33,6 +34,7 @@ VideoPipeline::VideoPipeline(Display display,
         Display currentDisplay = display;
         bool hdrFallback = false;
         int consecutiveErrors = 0;
+        bareum::CaptureWorker captureWorker{consecutiveErrors}; // Bareum
         int consecutiveDesktopSwitches = 0;
         bool lastCursorEmbedded = false;
         const char* lastCursorShape = "default";
@@ -174,7 +176,7 @@ VideoPipeline::VideoPipeline(Display display,
                     const auto targetSize = targetSizeFor(*pendingSwitch, initFps);
                     const bool wantHdr = hdr && !hdrFallback && codec == VideoCodec::H265 && pendingSwitch->hdr;
                     std::string switchErr;
-                    desktop = Desktop::create(*pendingSwitch, &switchErr, targetSize.width, targetSize.height, wantHdr);
+                    desktop = captureWorker.open(*pendingSwitch, &switchErr, targetSize.width, targetSize.height, wantHdr); // Bareum
                     if (desktop) {
                         encoder = desktop->texture()
                             ? selectEncoder(desktop->texture(), pendingSwitch->vendor, codec,
@@ -184,7 +186,7 @@ VideoPipeline::VideoPipeline(Display display,
                         if (!encoder && desktop->isHdrOutput()) {
                             hdrFallback = true;
                             failed.clear();
-                            desktop = Desktop::create(*pendingSwitch, &switchErr, targetSize.width, targetSize.height, false);
+                            desktop = captureWorker.open(*pendingSwitch, &switchErr, targetSize.width, targetSize.height, false); // Bareum
                             if (desktop) {
                                 encoder = desktop->texture()
                                     ? selectEncoder(desktop->texture(), pendingSwitch->vendor, codec,
@@ -253,15 +255,15 @@ VideoPipeline::VideoPipeline(Display display,
                     const int initFps = std::max(1, stats->captureFps.load(std::memory_order_relaxed));
                     const auto targetSize = targetSizeFor(currentDisplay, initFps);
                     const bool wantHdr = hdr && !hdrFallback && codec == VideoCodec::H265 && currentDisplay.hdr;
-                    desktop = Desktop::create(currentDisplay, &iterErr, targetSize.width, targetSize.height, wantHdr);
+                    desktop = captureWorker.open(currentDisplay, &iterErr, targetSize.width, targetSize.height, wantHdr); // Bareum
                     if (!desktop) {
-                        iterFailed = true;
+                        iterFailed = captureWorker.openFailed(currentDisplay, iterErr, recreateRequested); // Bareum
                     } else {
                         applyBridgeRecoveryPolicy(*desktop);
                     }
                 }
 
-                if (!iterFailed) {
+                if (!iterFailed && !recreateRequested) { // Bareum
                     const char* lastCaptureMode = desktop->captureMode();
                     {
                         std::lock_guard lock(stats->mutex);
@@ -324,7 +326,7 @@ VideoPipeline::VideoPipeline(Display display,
                                 waitMs = static_cast<unsigned>(std::clamp<long long>(stillRemMs, 1, capMs));
                             }
                         }
-                        auto res = desktop->captureFrame(waitMs, stats->showCursor.load(std::memory_order_relaxed), &iterErr);
+                        auto res = captureWorker.capture(currentDisplay, *desktop, waitMs, stats->showCursor.load(std::memory_order_relaxed), iterErr); // Bareum
                         const auto now = std::chrono::steady_clock::now();
                         if (bridgeRecovery.probedPid != 0 && desktop->isSoftwareCapture()) {
                             applyBridgeRecoveryPolicy(*desktop);
@@ -354,6 +356,7 @@ VideoPipeline::VideoPipeline(Display display,
                             break;
                         }
                         if (res == CaptureResult::Recreate) {
+                            if (int delay = bareum::retryDelay(res, desktop->usingSecureGdi())) waitForStop(delay); // Bareum
                             if (const uint32_t pid = desktop->probedBridgePid(); pid != 0) {
                                 beginSoftwareBridgeRecovery(bridgeRecovery, pid);
                             } else {
@@ -393,6 +396,7 @@ VideoPipeline::VideoPipeline(Display display,
                                     : selectNv12Encoder(desktop->width(), desktop->height(), codec,
                                                         fps, rate, implementation, failed, &encErr, h264Profile);
                                 if (!encoder && desktop->isHdrOutput()) {
+                                    captureWorker.encoderError(); // Bareum
                                     hdrFallback = true;
                                     recreateRequested = true;
                                     break;
@@ -454,6 +458,7 @@ VideoPipeline::VideoPipeline(Display display,
                             } else {
                                 {
                                     std::lock_guard lock(stats->mutex);
+                                    captureWorker.encoderError(); // Bareum
                                     stats->error = encErr;
                                     stats->errorCode.clear();
                                 }
@@ -564,6 +569,7 @@ VideoPipeline::VideoPipeline(Display display,
                 ++consecutiveErrors;
                 backoffMs = 150;
             }
+            if (backoffMs > 0) captureWorker.beforeRespawn(currentDisplay); // Bareum
             if (exitReason == ThreadExit::Fatal || consecutiveErrors >= kMaxConsecutiveErrors) {
                 if (onFatalStop) onFatalStop();
                 break;

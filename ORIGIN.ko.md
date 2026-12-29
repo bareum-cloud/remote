@@ -72,7 +72,7 @@ Bareum Remote에는 1.0과 1.1이 없습니다. 뷰어와 맞추어 1.2.0이 첫
 
 ### 파일
 
-TailRemote `28e6ea6`에서 Bareum Remote 1.3.0까지 바뀐 파일은 다음과 같습니다.
+TailRemote `28e6ea6`에서 Bareum Remote 1.3.0과 Windows 시험판까지 바뀐 파일입니다.
 
 **새로 만든 것**
 
@@ -82,10 +82,14 @@ TailRemote `28e6ea6`에서 Bareum Remote 1.3.0까지 바뀐 파일은 다음과 
 - `macos/bareum-install.sh`, `macos/bareum-package.sh`, `macos/bareum-uninstall.sh`
 - `scripts/bareum-installation.py`, `scripts/bareum-package.py`, `scripts/test-bareum-host.py`, `scripts/upstream-check.sh`
 - `scripts/bareum_artwork.py`, `scripts/bareum_source_offer.py`, `scripts/bareum-source.css`, `scripts/test-bareum-package.py`
-- `docs/bareum/`: 7개
+- `docs/bareum/`에 [Windows 시험과 원복 안내](docs/bareum/windows.md)를 더했습니다.
+- `.github/workflows/bareum-windows.yml`은 원본 Windows 빌드를 수동 실행용으로 바꾼 것입니다.
+- `windows/Bareum.cmake`, `windows/host/` 아래의 `Bareum*.h`, `windows/tests/test_bareum_*.cpp`
 - `CHANGELOG.bareum.md`, `INSTALL.md`, `INSTALL.ko.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
 
 **고친 것**
+
+- Windows 호스트의 보안 화면 캡처를 고치고 호스트와 패널의 앱 업데이트를 껐습니다. 빌드 스크립트와 버전 리소스에서 시험판을 구별합니다. [원본에서 고친 줄](docs/bareum/원본-고친-줄.tsv)에 파일별로 적었습니다.
 
 - `macos/Sources/TailRemote/`: 30개, `macos/Sources/VirtualDisplay/`: 2개, `macos/Tests/HostHTTPServerTests/`: 11개. 이 파일들에
   저희가 더한 줄은 모두 `// Bareum`으로 끝납니다
@@ -113,7 +117,7 @@ git diff --no-renames --name-status 28e6ea60d7825843161a8447ddccc0a96d4c4b8b HEA
 
 `git diff`로 TailRemote `28e6ea6`와 같다는 것을 확인했습니다.
 
-- `windows/`, `linux/`, `tailrtc/`, `shared/` 폴더
+- `linux/`, `tailrtc/`, `shared/` 폴더
 - `LICENSE`, `THIRD_PARTY_LICENSES.md`, `CHANGELOG.md`
 - `docs/assets/`, `macos/Packaging/`의 원본 파일, `macos/Package.swift`, `macos/install.sh`, `macos/release.sh`
 
@@ -131,7 +135,7 @@ TailRemote, CokacRemote, cokactail, macism은 각 소유자의 이름입니다. 
 | `web/icon-180.png` | TailRemote의 아이콘 | 웹 앱 매니페스트와 Apple 터치 아이콘에는 Bareum Remote 그림의 180 × 180 PNG가 들어갑니다 |
 | `macos/Packaging/TailRemote.icns` | TailRemote의 아이콘 | 들어가지 않습니다. 꾸리는 스크립트가 저희 아이콘으로 덮어쓰고 파일 이름만 남습니다 |
 | Mac 메뉴 막대 아이콘 | 원본 앱에서 그리던 TailRemote 아이콘 | Bareum Remote 그림을 단색으로 표시합니다 |
-| `docs/assets/`, `windows/Packaging/TailRemote.ico` | TailRemote의 그림 | 들어가지 않습니다. 저장소에만 있습니다 |
+| `docs/assets/`, `windows/Packaging/TailRemote.ico` | TailRemote의 그림 | Windows 시험판에는 원본 Windows 아이콘이 들어갑니다 |
 
 Swift 모듈과 일부 내부 이름은 아직 `TailRemote`입니다.
 꾸러미를 만들 때 원본 그림과 SHA-256 해시를 대조하고, 들어가는 아이콘, 웹 앱 매니페스트와 시작 화면의 참조를 확인합니다.

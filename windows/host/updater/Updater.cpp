@@ -1,4 +1,5 @@
 #include "Updater.h"
+#include "BareumUpdates.h" // Bareum
 #include "UpdaterInternal.h"
 #include "HttpClient.h"
 #include "WinFs.h"
@@ -153,6 +154,7 @@ bool isInstalledBuild() {
 CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
                             const std::string& skippedVersion,
                             const std::wstring& manifestUrlOverride) {
+    if (!bareum::appUpdatesAllowed()) return bareum::unavailableCheck(); // Bareum
     CheckResult res;
     res.currentVersion = currentVersion();
 
@@ -337,6 +339,7 @@ RemoteSnapshot RemoteManager::snapshot() const {
 
 void RemoteManager::checkIfStale(const std::string& resolvedLang, const std::string& skippedVersion,
                                  uint64_t minIntervalMs) {
+    if (!bareum::appUpdatesAllowed()) return; // Bareum
     {
         std::lock_guard lock(impl_->mutex);
         const ULONGLONG now = GetTickCount64();
@@ -348,6 +351,7 @@ void RemoteManager::checkIfStale(const std::string& resolvedLang, const std::str
 }
 
 void RemoteManager::checkAsync(const std::string& resolvedLang, const std::string& skippedVersion) {
+    if (!bareum::appUpdatesAllowed()) return; // Bareum
     {
         std::lock_guard lock(impl_->mutex);
         if (impl_->checking || impl_->installPending ||
@@ -405,6 +409,7 @@ void RemoteManager::checkAsync(const std::string& resolvedLang, const std::strin
 
 CheckResult RemoteManager::checkNow(const std::string& resolvedLang, bool manual,
                                     const std::string& skippedVersion) {
+    if (!bareum::appUpdatesAllowed()) return bareum::unavailableCheck(); // Bareum
     {
         std::unique_lock lock(impl_->mutex);
         impl_->callbackCv.wait(lock, [&] { return !impl_->checking; });
@@ -453,6 +458,7 @@ CheckResult RemoteManager::checkNow(const std::string& resolvedLang, bool manual
 bool RemoteManager::installAvailable(bool relaunchPanel,
                                      unsigned long panelPid,
                                      const std::string& manualRefreshLang) {
+    if (!bareum::appUpdatesAllowed()) return false; // Bareum
     std::string refreshLanguage;
     RemoteSnapshot pending;
     {

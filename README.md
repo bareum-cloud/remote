@@ -173,7 +173,10 @@ Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 ## What is supported
 
 - **Supported: the Mac app** in `macos/`, together with the web page it serves.
-- **Not changed and not supported: `windows/` and `linux/`.** They are TailRemote's code as it was. For those systems, use
+- **Experimental Windows build** for PIN capture on rotated displays. It keeps the TailRemote 2.5.1 name, settings,
+  ports and service. App updates are disabled. Virtual display driver metadata is still fetched.
+  See the [test and rollback notes](docs/bareum/windows.md) in Korean.
+- The unchanged `linux/` code is unsupported. On Linux, use
   [TailRemote](https://github.com/LewisOrton/tailremote) itself.
 - `SKILL.md`, `docs/DEVELOPMENT.md` and `docs/i18n/` are TailRemote's documents, kept as they were with a note at the top. They
   describe and install TailRemote, not this app.

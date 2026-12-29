@@ -1,4 +1,5 @@
 #include "PanelState.h"
+#include "updater/BareumUpdates.h" // Bareum
 #include <cwchar>
 #include <thread>
 
@@ -445,6 +446,7 @@ void openVddDialog() {
 // --- Software Update ---
 
 void startUpdateCheck(bool manual) {
+    if (!manual && !tv::updater::bareum::appUpdatesAllowed()) return; // Bareum
     static ULONGLONG lastCheckedAtMs = 0;
     const ULONGLONG now = GetTickCount64();
     if (!manual && lastCheckedAtMs && now - lastCheckedAtMs < 300000) return;
@@ -464,7 +466,8 @@ void startUpdateCheck(bool manual) {
     std::thread([owner, lang, manual, skipped] {
         bool hostReachable = false;
         auto result = std::make_unique<tv::updater::CheckResult>();
-        if (auto hostDoc = requestHostUpdateCheck(manual, hostReachable)) {
+        if (!tv::updater::bareum::appUpdatesAllowed()) *result = tv::updater::bareum::unavailableCheck(); // Bareum
+        else if (auto hostDoc = requestHostUpdateCheck(manual, hostReachable)) { // Bareum
             auto root = hostDoc->root();
             result->ok = root.boolean("ok", false);
             result->updateAvailable = root.boolean("updateAvailable", false);
@@ -544,9 +547,10 @@ void startUpdateInstall() {
     DWORD pid = GetCurrentProcessId();
     std::thread([owner, fallbackInfo, lang, pid] {
         bool hostReachable = false;
-        auto started = startHostUpdateInstall(true, pid, hostReachable);
+        auto started = tv::updater::bareum::appUpdatesAllowed() && startHostUpdateInstall(true, pid, hostReachable); // Bareum
         auto result = std::make_unique<tv::updater::ApplyResult>();
-        if (started) {
+        if (!tv::updater::bareum::appUpdatesAllowed()) *result = tv::updater::bareum::unavailableInstall(); // Bareum
+        else if (started) { // Bareum
             bool sawInstalling = false;
             tv::updater::ApplyStage lastStage = tv::updater::ApplyStage::Downloading;
             int lastPermille = -1;

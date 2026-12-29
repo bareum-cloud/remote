@@ -32,9 +32,9 @@ def git(*args):
 
 def original_changes():
     rows = []
-    for row in git("diff", "--numstat", "--diff-filter=M", UPSTREAM, "--", "macos", "web").splitlines():
+    for row in git("diff", "--numstat", "--diff-filter=M", UPSTREAM, "--", "macos", "web", "windows").splitlines():
         added, removed, path = row.split("\t")
-        if path.startswith((SOURCE, "macos/Tests/", "web/")):
+        if path.startswith((SOURCE, "macos/Tests/", "web/", "windows/")):
             rows.append(f"{path}\t{added}\t{removed}")
     return "\n".join(rows) + "\n"
 
@@ -44,7 +44,7 @@ def check_marks():
                          (DOCS / "원본-고친-줄.tsv").read_text().splitlines()[1:]) + "\n"
     assert original_changes() == expected, "TailRemote 변경 줄 수 표가 실제 변경과 다릅니다."
     diff = git("diff", "--no-ext-diff", "--unified=0", "--diff-filter=M", UPSTREAM,
-               "--", "macos/Sources", "macos/Tests", "web")
+               "--", "macos/Sources", "macos/Tests", "web", "windows")
     path = ""
     for line in diff.splitlines():
         if line.startswith("+++ b/"):

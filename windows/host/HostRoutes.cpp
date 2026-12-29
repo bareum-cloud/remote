@@ -1,4 +1,5 @@
 #include "HostInternal.h"
+#include "updater/BareumUpdates.h" // Bareum
 #include "DisplayModes.h"
 #include "input/Stylus.h"
 #include "media/DesktopSync.h"
@@ -487,6 +488,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
         reply(res, doc);
     });
     srv.Post("/api/update/install", [&, isDirect](const Req& r, Res& res) {
+        if (!updater::bareum::appUpdatesAllowed()) return replyError(res, updater::bareum::unavailable, 409); // Bareum
         const bool hostLocal = !isDirect && local(r);
         bool relaunchPanel = false;
         unsigned long panelPid = 0;

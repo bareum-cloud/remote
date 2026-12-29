@@ -2,6 +2,7 @@
 #include "MediaClock.h"
 #include "CapturePolicy.h"
 #include "DesktopSync.h"
+#include "BareumDesktop.h" // Bareum
 #include "GraphicsCapture.h"
 #include "WgcTrayBridge.h"
 
@@ -99,6 +100,7 @@ CaptureResult Desktop::captureFrame(unsigned timeout, bool showCursor, std::stri
     if (softwareGdiFallback_) {
         return captureSoftwareGdi(timeout, showCursor, err);
     }
+    if (gdiSecureFallback_) return captureSecureGdi(timeout, showCursor, err); // Bareum
     bool secureActive = isSecureDesktopActive();
     if (monitorCapture_) {
         const ULONGLONG now = GetTickCount64();
@@ -106,6 +108,7 @@ CaptureResult Desktop::captureFrame(unsigned timeout, bool showCursor, std::stri
             nextHdrCheckAt_ = now + 1000;
             const bool currentHdr = queryLiveOutputHdr(adapterLuid_, displayName_, outputDevice_.Get(), hdr_);
             if (currentHdr != hdr_) {
+                bareum::recordHdrChange(); // Bareum
                 return CaptureResult::Recreate;
             }
             if (hdr_) {
@@ -276,6 +279,7 @@ CaptureResult Desktop::captureFrame(unsigned timeout, bool showCursor, std::stri
     DXGI_OUTDUPL_FRAME_INFO info{};
     ComPtr<IDXGIResource> resource;
     auto hr = duplication_->AcquireNextFrame(timeout, &info, &resource);
+    bareum::recordAcquire(hr); // Bareum
     if (hr == DXGI_ERROR_WAIT_TIMEOUT && (received_ || isSecureDesktopActive())) {
         if (!received_ && monitorCapture_ && isSecureDesktopActive()) {
             const ULONGLONG now = GetTickCount64();
@@ -369,6 +373,7 @@ CaptureResult Desktop::captureFrame(unsigned timeout, bool showCursor, std::stri
     if (!setHrError(resource.As(&texture), "Desktop texture", err)) return CaptureResult::Error;
     D3D11_TEXTURE2D_DESC frameDesc{};
     texture->GetDesc(&frameDesc);
+    bareum::recordSize(frameDesc.Width, frameDesc.Height); // Bareum
     if (int(frameDesc.Width) != (bounds_.right - bounds_.left) || int(frameDesc.Height) != (bounds_.bottom - bounds_.top)) {
         return CaptureResult::Recreate;
     }

@@ -1,4 +1,5 @@
 #include "Updater.h"
+#include "BareumUpdates.h" // Bareum
 #include "UpdaterInternal.h"
 #include "Firewall.h"
 #include "HttpClient.h"
@@ -446,6 +447,7 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
                                    const std::function<void(ApplyStage)>& onStage,
                                    const std::function<void(double)>& onProgress) {
     ApplyResult res;
+    if (!bareum::appUpdatesAllowed()) return bareum::unavailableInstall(); // Bareum
     if (info.urls.empty() || !detail::isValidSha256Hex(info.sha256)) {
         res.error = "Invalid update metadata";
         return res;
@@ -600,6 +602,7 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
 }
 
 int runApplyUpdate(const std::vector<std::wstring>& args) {
+    if (!bareum::appUpdatesAllowed()) return 1; // Bareum
     // args: ["--apply-update", sourceDir, targetDir, relaunchPanel, panelPid]
     if (args.size() < 5) return 1;
     std::wstring sourceDir = args[1];

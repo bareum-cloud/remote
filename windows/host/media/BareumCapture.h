@@ -1,0 +1,132 @@
+#pragma once
+#include "CapturePolicy.h"
+#include <string>
+
+namespace tv {
+enum class CaptureResult { Timeout, Frame, Recreate, DesktopSwitch, Error };
+
+namespace bareum {
+enum class Input { Unknown, Default, Secure, Window };
+
+struct Observation {
+    uint64_t now;
+    Input input;
+    bool mismatch;
+};
+
+template<class Sync>
+bool verifiedSecure(const Sync& sync) {
+    return sync.attachedToInput && sync.isSecure && !sync.mismatch;
+}
+
+template<class Sync>
+Input inputKind(const Sync& sync) {
+    if (!sync.attachedToInput && !sync.mismatch) return Input::Unknown;
+    return sync.isSecure ? Input::Secure : Input::Default;
+}
+
+enum class OpenMode { Normal, SecureGdi, Retry };
+
+template<class Sync>
+OpenMode openMode(bool window, bool forceGdi, const Sync& sync) {
+    if (window || !forceGdi || (sync.attachedToInput && !sync.isSecure)) return OpenMode::Normal;
+    return verifiedSecure(sync) ? OpenMode::SecureGdi : OpenMode::Retry;
+}
+
+constexpr bool useHdr(bool requested, bool secureGdi) {
+    return requested && !secureGdi;
+}
+
+constexpr int retryDelay(CaptureResult action, bool usingGdi) {
+    return action == CaptureResult::Recreate && usingGdi ? 150 : 0;
+}
+
+// DXGI_MODE_ROTATION 값이다. 출력 재조회 뒤에도 새 값을 쓴다.
+constexpr bool rotated(unsigned rotation) {
+    return rotation >= 2 && rotation <= 4;
+}
+
+template<class Output, class Desc>
+long rotationStatus(Output* output, Desc& desc, long unsupported) {
+    const long hr = output->GetDesc(&desc);
+    return hr < 0 || !rotated(desc.Rotation) ? hr : unsupported;
+}
+
+template<class Rect>
+bool boundsChanged(bool found, const Rect& old, const Rect& current) {
+    return !found || old.left != current.left || old.top != current.top ||
+           old.right != current.right || old.bottom != current.bottom;
+}
+
+// 영상 작업이 소유한다. 캡처 스레드는 앞 스레드가 끝난 뒤에만 이 상태를 쓴다.
+struct SecureCapture {
+    uint64_t deadline = 0;
+    bool secure = false;
+    bool gdi = false;
+
+    bool observe(Input input) {
+        if (input == Input::Window) return false;
+        if (input == Input::Default) *this = {};
+        if (input == Input::Secure) secure = true;
+        return secure;
+    }
+
+    bool selectGdi(uint64_t now, int& errors) {
+        if (gdi || !deadline || now < deadline) return false;
+        gdi = true;
+        deadline = now + kSecureDesktopGraceMs;
+        errors = 0;
+        return true;
+    }
+
+    bool open(uint64_t now, Input input, int& errors) {
+        if (!observe(input)) return false;
+        deadline = startDeadlineOnce(deadline, now, kSecureDesktopGraceMs);
+        selectGdi(now, errors);
+        return gdi;
+    }
+
+    bool openFailed(Observation seen, int& errors, std::string& error, bool& recreate) {
+        auto action = result(seen.now, seen.input, CaptureResult::Error, false, false, errors, error);
+        recreate = action == CaptureResult::Recreate;
+        return !recreate;
+    }
+
+    // 캡처 직후에만 시계를 읽고, 원래 작업 루프의 재생성 또는 오류 경로로 보낸다.
+    template<class Desktop, class Observe>
+    CaptureResult capture(Desktop& desktop, unsigned waitMs, bool cursor, int& errors,
+                          std::string& error, Observe sample) {
+        const auto raw = desktop.captureFrame(waitMs, cursor, &error);
+        const auto seen = sample(raw);
+        return result(seen.now, seen.input, seen.mismatch ? CaptureResult::DesktopSwitch : raw,
+                      desktop.receivedFrame(), desktop.usingSecureGdi(), errors, error);
+    }
+
+    CaptureResult result(uint64_t now, Input input, CaptureResult captured,
+                         bool received, bool usingGdi, int& errors, std::string& error) {
+        using enum CaptureResult;
+        if (!observe(input)) return captured;
+        if (usingGdi && !gdi) {
+            gdi = true;
+            errors = 0;
+            deadline = now + kSecureDesktopGraceMs;
+        }
+        if (captured == Frame) {
+            deadline = 0;
+            return captured;
+        }
+        // 정상 정지 화면은 기다리지 않는다. 복제가 끊기면 received가 지워진다.
+        if (captured != Timeout || !received)
+            deadline = startDeadlineOnce(deadline, now, kSecureDesktopGraceMs);
+        const bool reopen = selectGdi(now, errors);
+        if (captured == DesktopSwitch) return DesktopSwitch;
+        if (reopen) return Recreate;
+        if (gdi && deadline && now >= deadline) {
+            if (error.empty()) error = "Secure GDI capture produced no frame in 2 seconds";
+            return Error;
+        }
+        return captured;
+    }
+};
+} // namespace bareum
+} // namespace tv

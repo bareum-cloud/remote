@@ -1,8 +1,8 @@
 #include <winver.h>
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
- PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,1 // Bareum
+ PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,1 // Bareum
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -15,12 +15,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "TailRemote"
             VALUE "FileDescription", "@TV_FILE_DESCRIPTION@"
-            VALUE "FileVersion", "@PROJECT_VERSION@"
+            VALUE "FileVersion", "@PROJECT_VERSION@.1" // Bareum
             VALUE "InternalName", "@TV_INTERNAL_NAME@"
             VALUE "LegalCopyright", "TailRemote Contributors (AGPL-3.0)"
             VALUE "OriginalFilename", "@TV_ORIGINAL_FILENAME@"
             VALUE "ProductName", "TailRemote"
-            VALUE "ProductVersion", "@PROJECT_VERSION@"
+            VALUE "ProductVersion", "@PROJECT_VERSION@-bareum.@BAREUM_REVISION@" // Bareum
         END
     END
     BLOCK "VarFileInfo"
