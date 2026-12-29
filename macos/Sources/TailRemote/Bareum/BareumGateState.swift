@@ -90,7 +90,12 @@ struct BareumLogin {
 
 // 관문을 지난 요청의 확인을 처리기와 본문 읽기까지 전달한다. 로컬 요청에는 값이 없다.
 enum BareumAdmission {
-    @TaskLocal static var isCurrent: (@Sendable () -> Bool)?
+    /// 함수를 그대로 TaskLocal 에 두면 Swift 6.3(Xcode 26)이 배포 빌드에서 그 타입의 정보를 만들다 죽는다. 그래서 구조체로 감싼다.
+    struct Check: Sendable {
+        let run: @Sendable () -> Bool
+        func callAsFunction() -> Bool { run() }
+    }
+    @TaskLocal static var isCurrent: Check?
 
     @TaskLocal static var pasteInputs: [PlatformInputSession] = []
 

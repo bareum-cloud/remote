@@ -137,7 +137,7 @@ final class BareumInputOrderTests: XCTestCase {
         for cutoff in 0...2 {
             let current = Locked(cutoff > 0)
             var events: [CGEventType] = []
-            let pasted = await BareumAdmission.$isCurrent.withValue({ current.value }) {
+            let pasted = await BareumAdmission.$isCurrent.withValue(.init { current.value }) {
                 await DropTargetProbe.postCommandVPasteEvents(
                     makeKeyEvent: { CGEvent(keyboardEventSource: nil, virtualKey: $0, keyDown: $1) },
                     post: { event in
@@ -169,7 +169,7 @@ final class BareumInputOrderTests: XCTestCase {
 
     func testRevokedClickDoesNotActivateOrPaste() async {
         let current = Locked(true)
-        let pasted = await BareumAdmission.$isCurrent.withValue({ current.value }) {
+        let pasted = await BareumAdmission.$isCurrent.withValue(.init { current.value }) {
             await DropTargetProbe.performPasteWithActivationCheck(
                 targetPID: 1, activate: { _ in XCTFail() },
                 postClick: { current.value = false; return true }, frontmostPID: { 2 },
@@ -183,7 +183,7 @@ final class BareumInputOrderTests: XCTestCase {
         var events: [CGEventType] = []
         let geometry = NativeFileDrag.computeDragGeometry(normX: 0.5, normY: 0.5,
             displayBounds: CGRect(x: 0, y: 0, width: 800, height: 600), primaryDisplayHeight: 600)
-        let result = await BareumAdmission.$isCurrent.withValue({ current.value }) {
+        let result = await BareumAdmission.$isCurrent.withValue(.init { current.value }) {
             await NativeFileDrag.runEventSequence(geometry: geometry, postMouseEvent: { type, _, _ in
                 events.append(type)
                 if type == .leftMouseDown { current.value = false }

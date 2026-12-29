@@ -117,9 +117,7 @@ extension HostHTTPServer {
         }
         if lane == .tailnet && (route == .control || (route == .device && !admission.authenticated)) {
             if r.method == "POST" { await admission.hooks.end(ip) }
-            // Swift 6.3(Xcode 26)은 사전 리터럴 안의 await 를 배포 빌드에서 컴파일하다 죽는다.
-            let viewing = await admission.hooks.viewing(ip)
-            var data: [String: Any] = ["viewing": viewing]
+            var data: [String: Any] = ["viewing": await admission.hooks.viewing(ip)]
             if route == .device { data["service"] = BareumIdentity.deviceService }
             do { return try .json(data) } catch { return .error("Device unavailable.", status: 500) }
         }
@@ -129,7 +127,7 @@ extension HostHTTPServer {
 
         if route == .offer { bareum.beginOffer() }
         // 처리기와 본문 읽기가 실행 직전에 같은 확인을 다시 한다. 이미 보내기 시작한 파일에는 닿지 않는다.
-        let reply = await BareumAdmission.$isCurrent.withValue({ [bareum] in bareum.isCurrent(admission) }) {
+        let reply = await BareumAdmission.$isCurrent.withValue(.init { [bareum] in bareum.isCurrent(admission) }) {
             await response(to: r, local: false, direct: lane == .lan, origin: origin, clientIP: ip,
                            hostHeader: r.headers["host"], inlineStatus: admission.authenticated)
         }

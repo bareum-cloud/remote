@@ -287,7 +287,7 @@ final class BareumLoginAndRevocationTests: XCTestCase {
         let plain = await host.handle(request)
         XCTAssertEqual(plain.status, 404)
         for (current, status) in [(true, 404), (false, 401)] {
-            let reply = await BareumAdmission.$isCurrent.withValue({ current }) { await host.handle(request) }
+            let reply = await BareumAdmission.$isCurrent.withValue(.init { current }) { await host.handle(request) }
             XCTAssertEqual(reply.status, status)
         }
     }
