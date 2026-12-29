@@ -81,24 +81,42 @@ extension HostHTTPServerTests {
         size: Int, pacer: HTTPTransferPacer = HTTPTransferPacer(),
         check: (TCPClient, HTTPFileBody) async throws -> Void
     ) async throws {
+        try await withDownloads(size: size, count: 1, pacer: pacer) { clients, files in
+            try await check(clients[0], files[0])
+        }
+    }
+
+    func withDownloads(
+        size: Int, count: Int, timeout: TimeInterval = 300, pacer: HTTPTransferPacer = HTTPTransferPacer(),
+        check: ([TCPClient], [HTTPFileBody]) async throws -> Void
+    ) async throws {
         let url = root.appendingPathComponent("test-download.bin")
         try Data().write(to: url)
         let output = try FileHandle(forWritingTo: url)
         try output.truncate(atOffset: UInt64(size))
         try output.close()
 
-        let file = try HTTPFileBody(url: url)
-        let server = TailHTTPServer(host: "127.0.0.1", port: 0, pacer: pacer)
-        let task = Task { try await server.run { _ in HostResponse(status: 200, headers: [:], file: file) } }
+        let files = try (0..<count).map { _ in try HTTPFileBody(url: url) }
+        let server = TailHTTPServer(host: "127.0.0.1", port: 0, timeout: timeout, pacer: pacer)
+        let task = Task {
+            try await server.run { request in
+                guard let index = Int(request.path.dropFirst()), files.indices.contains(index) else {
+                    return .error("잘못된 경로입니다", status: 404)
+                }
+                return HostResponse(status: 200, headers: [:], file: files[index])
+            }
+        }
         do {
             try await server.waitUntilListening()
             let listeningPort = await server.listeningPort
             let port = try XCTUnwrap(listeningPort)
-            let client = try TCPClient(port: port)
-            try client.write("GET / HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\nConnection: close\r\n\r\n")
-            XCTAssertTrue(client.readable(milliseconds: 1000))
-
-            try await check(client, file)
+            let clients = try files.indices.map { index in
+                let client = try TCPClient(port: port)
+                try client.write("GET /\(index) HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\nConnection: close\r\n\r\n")
+                return client
+            }
+            for client in clients { XCTAssertTrue(client.readable(milliseconds: 1000)) }
+            try await check(clients, files)
         } catch {
             await server.stop()
             _ = await task.result

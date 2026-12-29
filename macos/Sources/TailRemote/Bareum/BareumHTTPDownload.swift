@@ -2,9 +2,16 @@ import Foundation
 import Network
 
 enum BareumHTTPWrite {
-    static func send(_ data: Data, over connection: NWConnection) async throws {
+    static func send(
+        _ data: Data, over connection: NWConnection, timer: DispatchSourceTimer, timeout: TimeInterval
+    ) async throws {
         try await wait { complete in
-            connection.send(content: data, completion: .contentProcessed(complete))
+            // 연결 타이머는 이번 쓰기만 잰다. 만료되면 연결 종료가 대기를 푼다.
+            if timeout > 0 { timer.schedule(deadline: .now() + timeout) }
+            connection.send(content: data, completion: .contentProcessed { error in
+                timer.schedule(deadline: .distantFuture)
+                complete(error)
+            })
         }
     }
 
