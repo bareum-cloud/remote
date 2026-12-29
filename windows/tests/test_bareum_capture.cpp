@@ -70,7 +70,7 @@ int main() {
     CHECK(worker.open(2001, Secure, errors));
     CHECK(step(2020, Frame, true, true) == Frame);
     CHECK(worker.deadline == 4000);
-    worker.encoded(true, false);
+    worker.encoded();
     CHECK(worker.gdi && !worker.deadline);
     CHECK(!useHdr(true, worker.gdi) && !useHdr(false, worker.gdi));
     CHECK(retryDelay(Recreate, true) == 150 && retryDelay(Recreate, false) == 0);
@@ -80,7 +80,7 @@ int main() {
     CHECK(!message.empty());
     CHECK(step(6150, Timeout, false, true) == Error);
     CHECK(step(6300, Frame, true, true) == Frame);
-    worker.encoded(true, false);
+    worker.encoded();
     CHECK(step(6400, DesktopSwitch, true, true, Default) == DesktopSwitch);
     CHECK(!worker.gdi && !worker.deadline);
     CHECK(useHdr(true, worker.gdi));
@@ -143,22 +143,62 @@ int main() {
     worker = {};
     CHECK(!worker.open(0, Secure, errors));
     CHECK(step(30, Frame, true) == Frame);
-    worker.encoded(true, false);
+    worker.encoded();
     CHECK(step(50, Recreate, false, true) == Recreate);
     CHECK(worker.open(200, Secure, errors) && !useHdr(true, worker.gdi));
     CHECK(worker.deadline == 2050);
     CHECK(step(300, Frame, true, true) == Frame);
     CHECK(worker.deadline == 2050);
-    worker.encoded(false, false);
-    CHECK(worker.deadline == 2050);
-    worker.encoded(true, false);
+    worker.encoded();
     CHECK(!worker.deadline);
 
-    // 커서만 그린 그림이나 이전 그림 재전송은 복구 기한을 지우지 않는다.
+    // 첫 인코딩이 실패하면 같은 그림을 보관하고 시간 초과 뒤에 다시 인코딩한다.
+    for (const auto retryAt : {50, 2001}) {
+        worker = {};
+        CHECK(!worker.open(0, Secure, errors));
+        CHECK(step(30, Frame, true) == Frame);
+        CHECK(worker.deadline == 2000);
+        CHECK(step(retryAt, Timeout, true) == Timeout);
+        worker.encoded();
+        CHECK(!worker.deadline);
+        CHECK(step(retryAt + 2000, Timeout, true) == Timeout);
+        CHECK(!worker.gdi);
+    }
+
+    // 첫 복제 그림의 표시 시각은 0일 수 있다. 다음 그림부터 커서 변경과 나눈다.
+    worker = {};
+    CHECK(!worker.open(0, Secure, errors));
+    const bool firstCursorOnly = dxgiCursorOnly(false, 0);
+    CHECK(!firstCursorOnly && dxgiCursorOnly(true, 0) && !dxgiCursorOnly(true, 1));
+    CHECK(worker.result(30, Secure, Frame, true, false, errors, message, firstCursorOnly) == Frame);
+    worker.encoded();
+    CHECK(step(2030, Timeout, true) == Timeout);
+    CHECK(!worker.gdi && !worker.deadline);
+
+    // 복제를 잃어 보관한 그림이 사라지면 인코딩 성공이 기한을 지우지 않는다.
+    worker = {};
+    CHECK(!worker.open(0, Secure, errors));
+    CHECK(step(30, Frame, true) == Frame);
+    CHECK(step(50, Timeout) == Timeout);
+    worker.encoded();
+    CHECK(worker.deadline == 2000);
+
+    // 다시 열 때 이전 객체에서 인코딩하지 못한 그림을 버린다.
+    worker = {};
+    CHECK(!worker.open(0, Secure, errors));
+    CHECK(step(30, Frame, true) == Frame);
+    CHECK(!worker.open(100, Secure, errors));
+    worker.encoded();
+    CHECK(worker.deadline == 2000);
+    CHECK(step(1999, Timeout) == Timeout);
+    CHECK(step(2000, Timeout) == Recreate);
+    CHECK(worker.open(2000, Secure, errors));
+
+    // 인코딩을 기다리는 전체 그림이 없으면 커서 변경은 기한을 지우지 않는다.
     worker = {};
     CHECK(!worker.open(100, Secure, errors));
     CHECK(worker.result(300, Secure, Frame, true, false, errors, message, true) == Frame);
-    worker.encoded(true, true);
+    worker.encoded();
     CHECK(worker.deadline == 2100);
     CHECK(worker.result(2100, Secure, Frame, true, false, errors, message, true) == Recreate);
     CHECK(worker.open(2250, Secure, errors));
@@ -166,13 +206,14 @@ int main() {
     // 한 객체에서 정상 정지 화면을 재전송하다가 복제가 끊긴다.
     worker = {};
     CHECK(step(0, Frame, true) == Frame);
+    worker.encoded();
     for (int i = 250; i <= 5000; i += 250) CHECK(step(i, Timeout, true) == Timeout);
     CHECK(!worker.deadline);
     for (int i = 5001; i < 7001; ++i) CHECK(step(i, Timeout) == Timeout);
     CHECK(step(7001, Timeout) == Recreate);
     CHECK(worker.open(7002, Secure, errors));
     CHECK(step(7003, Frame, true, true) == Frame);
-    worker.encoded(true, false);
+    worker.encoded();
     CHECK(step(9100, Timeout, true, true) == Timeout);
     CHECK(worker.gdi && !worker.deadline);
 
@@ -208,11 +249,11 @@ int main() {
     }
     CHECK(!worker.open(0, Secure, errors));
     CHECK(step(1999, Frame, true) == Frame);
-    worker.encoded(true, false);
+    worker.encoded();
     CHECK(step(8000, Timeout, true) == Timeout);
     CHECK(!worker.gdi && !worker.deadline);
     CHECK(step(8100, Frame, true, true) == Frame);
-    worker.encoded(true, false);
+    worker.encoded();
     CHECK(worker.gdi && !worker.deadline);
     CHECK(step(8200, Recreate, true, true, Unknown) == Recreate);
     CHECK(worker.open(8201, Unknown, errors));

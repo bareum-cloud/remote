@@ -47,6 +47,10 @@ constexpr int retryDelay(CaptureResult action, bool usingGdi) {
     return action == CaptureResult::Recreate && usingGdi ? 150 : 0;
 }
 
+constexpr bool dxgiCursorOnly(bool received, int64_t presentTime) {
+    return received && presentTime == 0;
+}
+
 // DXGI_MODE_ROTATION 값이다. 출력 재조회 뒤에도 새 값을 쓴다.
 constexpr bool rotated(unsigned rotation) {
     return rotation >= 2 && rotation <= 4;
@@ -69,6 +73,7 @@ struct SecureCapture {
     uint64_t deadline = 0;
     bool secure = false;
     bool gdi = false;
+    bool awaitingEncode = false;
 
     bool observe(Input input) {
         if (input == Input::Window) return false;
@@ -86,6 +91,7 @@ struct SecureCapture {
     }
 
     bool open(uint64_t now, Input input, int& errors) {
+        awaitingEncode = false;
         if (!observe(input)) return false;
         deadline = startDeadlineOnce(deadline, now, kSecureDesktopGraceMs);
         selectGdi(now, errors);
@@ -108,9 +114,10 @@ struct SecureCapture {
         return {seen, raw, action};
     }
 
-    // 커서 변경과 정지 화면 재전송은 새 화면을 인코더에 넘긴 증거가 아니다.
-    void encoded(bool changed, bool cursorOnly) {
-        if (changed && !cursorOnly) deadline = 0;
+    void encoded() {
+        if (!awaitingEncode) return;
+        awaitingEncode = false;
+        deadline = 0;
     }
 
     CaptureResult result(uint64_t now, Input input, CaptureResult captured,
@@ -124,10 +131,17 @@ struct SecureCapture {
             errors = 0;
             deadline = now + kSecureDesktopGraceMs;
         }
-        if (captured == Frame && !cursorOnly) return captured;
-        // 정상 정지 화면은 기다리지 않는다. 복제가 끊기면 received가 지워진다.
-        if ((captured != Timeout && captured != Frame) || !received)
+        if (captured == Frame && !cursorOnly) {
+            awaitingEncode = true;
+            return captured;
+        }
+        const bool frameRetained = received && (captured == Timeout || captured == Frame);
+        if (!frameRetained) {
+            awaitingEncode = false;
             deadline = startDeadlineOnce(deadline, now, kSecureDesktopGraceMs);
+        }
+        // 보관한 그림은 기한이 지나도 다음 인코딩에서 쓸 수 있다.
+        if (awaitingEncode) return captured;
         const bool reopen = selectGdi(now, errors);
         if (captured == DesktopSwitch) return DesktopSwitch;
         if (reopen) return Recreate;

@@ -395,7 +395,7 @@ CaptureResult Desktop::captureFrame(unsigned timeout, bool showCursor, std::stri
     lastShowCursor_ = showCursor;
     if (!convert(showCursor ? compositeCursor(texture.Get()) : texture.Get(), err))
         return CaptureResult::Error;
-    cursorOnly_ = info.LastPresentTime.QuadPart == 0; // Bareum
+    cursorOnly_ = bareum::dxgiCursorOnly(received_, info.LastPresentTime.QuadPart); // Bareum
     if (cursorOnly_ && secureDupDeadline_) return CaptureResult::Frame; // Bareum
     received_ = true;
     secureDupDeadline_ = 0;

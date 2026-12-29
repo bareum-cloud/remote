@@ -47,9 +47,7 @@ public:
         return decision.action;
     }
 
-    void encoded(bool changed, const Desktop& desktop) {
-        policy.encoded(changed, desktop.cursorOnly());
-    }
+    void encoded() { policy.encoded(); }
 
     void encoderError() { diagnostics.encoderError(); }
 };
