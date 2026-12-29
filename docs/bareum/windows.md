@@ -30,7 +30,8 @@ TMPDIR="${test_dir}" clang++ -std=c++20 windows/tests/test_bareum_capture.cpp -o
 
 GitHub Actions의 Bareum Windows 워크플로는 수동으로 실행합니다. 선택한 커밋에서 x64 빌드, CTest, HTTP 계약과 설치 꾸러미를 검사합니다.
 서명 없는 산출물 이름에 커밋이 들어가며 7일간 보관합니다. 파일 버전은 2.5.1의 네 번째 숫자가 1이고 제품 버전은
-`2.5.1-bareum.<커밋 앞 12자리>`입니다. 상태 표시의 버전은 2.5.1입니다.
+`2.5.1-bareum.<커밋 앞 12자리>`입니다. Git 이력이 없는 소스 꾸러미의 제품 버전은 `2.5.1-bareum.source`입니다.
+상태 표시의 버전은 2.5.1입니다.
 
 진단이 필요할 때만 `%ProgramData%\TailRemote\capture-diag.on`이라는 빈 파일을 둡니다. 같은 폴더에
 `capture-diag.log`와 `capture-diag.1.log`를 각각 최대 256 KiB까지 씁니다. 표시 파일을 치우면 기록을 멈춥니다.
