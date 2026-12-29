@@ -14,6 +14,12 @@ struct Observation {
     bool mismatch;
 };
 
+struct CaptureDecision {
+    Observation seen;
+    CaptureResult raw;
+    CaptureResult action;
+};
+
 template<class Sync>
 bool verifiedSecure(const Sync& sync) {
     return sync.attachedToInput && sync.isSecure && !sync.mismatch;
@@ -86,20 +92,20 @@ struct SecureCapture {
         return gdi;
     }
 
-    bool openFailed(Observation seen, int& errors, std::string& error, bool& recreate) {
-        auto action = result(seen.now, seen.input, CaptureResult::Error, false, false, errors, error);
-        recreate = action == CaptureResult::Recreate;
-        return !recreate;
+    CaptureDecision openFailed(Observation seen, int& errors, std::string& error) {
+        const auto raw = CaptureResult::Error;
+        return {seen, raw, result(seen.now, seen.input, raw, false, false, errors, error)};
     }
 
     // 캡처 직후에만 시계를 읽고, 원래 작업 루프의 재생성 또는 오류 경로로 보낸다.
     template<class Desktop, class Observe>
-    CaptureResult capture(Desktop& desktop, unsigned waitMs, bool cursor, int& errors,
-                          std::string& error, Observe sample) {
+    CaptureDecision capture(Desktop& desktop, unsigned waitMs, bool cursor, int& errors,
+                            std::string& error, Observe sample) {
         const auto raw = desktop.captureFrame(waitMs, cursor, &error);
         const auto seen = sample(raw);
-        return result(seen.now, seen.input, seen.mismatch ? CaptureResult::DesktopSwitch : raw,
-                      desktop.receivedFrame(), desktop.usingSecureGdi(), errors, error, desktop.cursorOnly());
+        const auto action = result(seen.now, seen.input, seen.mismatch ? CaptureResult::DesktopSwitch : raw,
+                                   desktop.receivedFrame(), desktop.usingSecureGdi(), errors, error, desktop.cursorOnly());
+        return {seen, raw, action};
     }
 
     // 커서 변경과 정지 화면 재전송은 새 화면을 인코더에 넘긴 증거가 아니다.

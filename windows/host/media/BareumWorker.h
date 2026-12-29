@@ -29,9 +29,11 @@ public:
     }
 
     bool openFailed(const Display& display, std::string& error, bool& recreate) {
-        const auto seen = observe(display);
-        diagnostics.record(seen, display, policy.gdi ? "open_gdi" : "open", CaptureResult::Error);
-        return policy.openFailed(seen, errors, error, recreate);
+        const auto mode = policy.gdi ? "open_gdi" : "open";
+        const auto decision = policy.openFailed(observe(display), errors, error);
+        diagnostics.record(display, mode, decision);
+        recreate = decision.action == CaptureResult::Recreate;
+        return !recreate;
     }
 
     CaptureResult capture(const Display& display, Desktop& desktop, unsigned wait, bool cursor,
@@ -39,11 +41,10 @@ public:
         details.hdrChanged = false;
         details.failure = S_OK;
         details.acquire = S_OK;
-        return policy.capture(desktop, wait, cursor, errors, error, [&](CaptureResult result) {
-            const auto seen = observe(display);
-            diagnostics.record(seen, display, desktop.captureMode(), result);
-            return seen;
-        });
+        const auto decision = policy.capture(desktop, wait, cursor, errors, error,
+                                             [&](CaptureResult) { return observe(display); });
+        diagnostics.record(display, desktop.captureMode(), decision);
+        return decision.action;
     }
 
     void encoded(bool changed, const Desktop& desktop) {

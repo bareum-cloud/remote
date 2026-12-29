@@ -1,4 +1,5 @@
 #include "../host/media/BareumCapture.h"
+#include "../host/media/BareumCaptureLog.h"
 #include "../host/updater/BareumUpdates.h"
 #include <cstdio>
 #include <cstdlib>
@@ -109,9 +110,34 @@ int main() {
         return Observation{desktop.now, Secure, false};
     };
     for (int i = 0; i < 19; ++i)
-        CHECK(worker.capture(desktop, 100, false, errors, message, observe) == Timeout);
-    CHECK(worker.capture(desktop, 100, false, errors, message, observe) == Recreate);
+        CHECK(worker.capture(desktop, 100, false, errors, message, observe).action == Timeout);
+    const auto lost = worker.capture(desktop, 100, false, errors, message, observe);
+    CHECK(lost.raw == Timeout && lost.action == Recreate);
     CHECK(desktop.now == 2000 && worker.open(desktop.now, Secure, errors));
+    desktop.now = 3900;
+    const auto expired = worker.capture(desktop, 100, false, errors, message, observe);
+    CHECK(expired.raw == Timeout && expired.action == Error);
+    const auto switched = worker.capture(desktop, 100, false, errors, message,
+        [](CaptureResult) { return Observation{4100, Default, true}; });
+    CHECK(switched.raw == Timeout && switched.action == DesktopSwitch);
+
+    CaptureLog log;
+    CHECK(log.record("dxgi", lost, 0x887A0026, false, true).find("raw=Timeout action=Recreate") != std::string::npos);
+    for (unsigned i = 1; i < 100; ++i) {
+        const auto result = i % 2 ? Frame : Timeout;
+        CHECK(log.record("dxgi", {{2000 + i * 10, Secure, false}, result, result},
+                         i % 2 ? 0 : 0x887A0027, false, false).empty());
+    }
+    const auto line = log.record("dxgi", expired, 0x887A0027, false, false);
+    CHECK(line.find("raw=Timeout action=Error") != std::string::npos);
+    CHECK(line.find("acquire=887A0027") != std::string::npos);
+    CHECK(line.find("timeout=50 frameCount=50") != std::string::npos);
+    CHECK(line.find("actionTimeout=49") != std::string::npos);
+    CHECK(line.find("actionError=1") != std::string::npos);
+    const CaptureDecision retry{{4050, Secure, false}, Error, Recreate};
+    CHECK(log.record("dxgi", retry, 0, false, false).find("raw=Error action=Recreate") != std::string::npos);
+    CHECK(log.record("dxgi", retry, 0, false, false).empty());
+    CHECK(log.record("gdi_secure", switched, 0, false, false).starts_with("change "));
 
     // HDR 복제에서 GDI를 고른 뒤 기존 객체를 버리고 SDR로 다시 연다.
     worker = {};
@@ -160,9 +186,7 @@ int main() {
             break;
         }
         CHECK(!useGdi);
-        bool recreate = false;
-        CHECK(worker.openFailed({uint64_t(now), Secure, false}, errors, message, recreate));
-        CHECK(!recreate);
+        CHECK(worker.openFailed({uint64_t(now), Secure, false}, errors, message).action == Error);
         ++errors;
         CHECK(errors < 15);
     }
@@ -170,9 +194,8 @@ int main() {
     worker = {};
     CHECK(!worker.open(0, Secure, errors));
     errors = 14;
-    bool recreate = false;
-    CHECK(!worker.openFailed({2100, Secure, false}, errors, message, recreate));
-    CHECK(recreate);
+    const auto failed = worker.openFailed({2100, Secure, false}, errors, message);
+    CHECK(failed.raw == Error && failed.action == Recreate);
     CHECK(errors == 0 && worker.open(2100, Secure, errors));
     message = "BitBlt failed";
     CHECK(step(4100, Error, false, true) == Error && message == "BitBlt failed");
