@@ -2,6 +2,7 @@ name: Bareum Windows (Unsigned)
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -24,7 +25,9 @@ jobs:
         with:
           persist-credentials: false
 
+      # 릴리스 빌드는 다른 실행이 남긴 캐시를 쓰지 않는다.
       - name: Cache Mbed TLS (Windows x64)
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: tailrtc/.deps/mbedtls-min
@@ -56,7 +59,7 @@ jobs:
         run: |
           $version = '2.5.1'
           if (Test-Path -LiteralPath 'windows/Bareum.cmake') {
-            $version += "-bareum.$($env:GITHUB_SHA.Substring(0,12))"
+            $version += "-bareum.$((git rev-parse --verify HEAD).Substring(0,12))"
           }
           "version=$version" >> $env:GITHUB_OUTPUT
           "cache=$env:RUNNER_TEMP\TailRemoteBuild" >> $env:GITHUB_OUTPUT
@@ -100,6 +103,8 @@ jobs:
           ./windows/release.ps1 -Architecture x64 -Version "${{ steps.meta.outputs.version }}" -Cache "${{ steps.meta.outputs.cache }}" -SkipBuild
           python windows/tests/verify_packaged_release.py "dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64-setup.exe" "dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64.zip"
           if ($LASTEXITCODE -ne 0) { throw 'Windows packaged release verification failed' }
+          python scripts/bareum_source_offer.py --check-windows-zip "dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'The Windows package lacks its notices or source links' }
 
       - name: Upload unsigned Windows x64 binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

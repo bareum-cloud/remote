@@ -102,11 +102,13 @@ try {
     }
     & $pythonExe @pythonArgs -m pip install --disable-pip-version-check -r "$PSScriptRoot/requirements-release.txt"
     if ($LASTEXITCODE -ne 0) { throw 'Windows release dependency installation failed' }
+    & $pythonExe @pythonArgs (Join-Path $root 'scripts\bareum_source_offer.py') --web (Join-Path $bundle 'Web') # // Bareum
+    if ($LASTEXITCODE -ne 0) { throw 'Web source link insertion failed' } # // Bareum
     if (Test-Path -LiteralPath $minifyScript) {
         & $pythonExe @pythonArgs $minifyScript (Join-Path $bundle 'Web')
         if ($LASTEXITCODE -ne 0) { throw 'Web asset minification failed' }
     }
-    foreach($doc in @('LICENSE','THIRD_PARTY_LICENSES.md')){
+    foreach($doc in @('LICENSE','NOTICE.bareum.md','THIRD_PARTY_LICENSES.md')){ # // Bareum
         $src=Join-Path $root $doc
         if(Test-Path -LiteralPath $src){ Copy-Item -LiteralPath $src -Destination $bundle -Force }
     }

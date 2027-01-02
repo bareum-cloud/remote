@@ -1,4 +1,4 @@
-# Bareum Remote 1.3.0 소프트웨어 고지 / Software notices
+# Bareum Remote 1.3.1 소프트웨어 고지 / Software notices
 
 소스 / Source: https://github.com/bareum-cloud/remote
 
@@ -16,6 +16,10 @@ Bareum Remote 받는 앱은 [TailRemote 2.5.1 커밋 28e6ea6](https://github.com
 
 The Bareum Remote host app is a modified version of [TailRemote 2.5.1 at commit 28e6ea6](https://github.com/LewisOrton/tailremote/commit/28e6ea6). Bareum Cloud (바름클라우드) has modified it since 24 December 2026. TailRemote and its developer do not endorse or support this version. TailRemote's change history and authorship are kept in the repository. The app is licensed under the GNU AGPL 3.0 in [LICENSE](LICENSE), without any warranty. CHANGELOG.bareum.md in the repository lists what was changed and when.
 
+Windows 시험판도 같은 커밋을 바름클라우드가 2026년 12월 29일부터 수정한 비공식 수정본입니다. 프로그램 안의 이름은 TailRemote로 남아 있지만 TailRemote의 공식 배포본이 아닙니다.
+
+The experimental Windows build is also an unofficial version of that commit, modified by Bareum Cloud since 29 December 2026. The program still calls itself TailRemote inside, but it is not an official TailRemote release.
+
 Caps Lock 입력 소스 전환 코드는 [cokactail 5ccc0c6](https://github.com/kstost/cokactail/commit/5ccc0c6d822233d9c9eec781a9400438c83714d3)에서 가져왔습니다. 해당 프로젝트도 GNU AGPL 3.0을 따릅니다.
 
 The Caps Lock input source switching code comes from [cokactail 5ccc0c6](https://github.com/kstost/cokactail/commit/5ccc0c6d822233d9c9eec781a9400438c83714d3), which is also licensed under the GNU AGPL 3.0.
@@ -24,9 +28,9 @@ The Caps Lock input source switching code comes from [cokactail 5ccc0c6](https:/
 
 Notices for Mbed TLS, which is built into the app, and for other components are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) in the app bundle and repository.
 
-Mac 꾸러미에 정적으로 링크한 Mbed TLS 3.6.4에는 Apache License 2.0을 적용합니다. 저작권은 The Mbed TLS Contributors에 있으며, 라이선스 전문을 아래에 싣습니다.
+Mac과 Windows 꾸러미에 정적으로 링크한 Mbed TLS 3.6.4에는 Apache License 2.0을 적용합니다. 저작권은 The Mbed TLS Contributors에 있으며, 라이선스 전문을 아래에 싣습니다.
 
-The Mbed TLS 3.6.4 library statically linked into the Mac bundle is used under the Apache License 2.0. Copyright The Mbed TLS Contributors. The full license follows.
+The Mbed TLS 3.6.4 library statically linked into the Mac and Windows packages is used under the Apache License 2.0. Copyright The Mbed TLS Contributors. The full license follows.
 
 ```text
                                  Apache License

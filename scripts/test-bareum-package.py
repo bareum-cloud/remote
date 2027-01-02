@@ -3,12 +3,14 @@ import html.parser
 import importlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from bareum_artwork import verify_artwork
-from bareum_source_offer import read_source_url
+from bareum_source_offer import ROOT_NOTICES, add_web_source_offer, check_windows_zip, read_source_url
 
 PACKAGE = importlib.import_module("bareum-package")
 
@@ -85,6 +87,30 @@ class BundleTests(unittest.TestCase):
             '<link rel="apple-touch-startup-image" href="/other.png"></head>'), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "web startup screen"):
             verify_artwork(contents, PACKAGE.NAME)
+
+    def windows_zip(self, *, offer=True, notices=ROOT_NOTICES):
+        bundle = Path(tempfile.mkdtemp(dir=self.root)) / "TailRemote"
+        shutil.copytree(PACKAGE.ROOT / "web", bundle / "Web")
+        if offer:
+            add_web_source_offer(bundle / "Web", read_source_url())
+        subprocess.run([sys.executable, PACKAGE.ROOT / "scripts/minify-web.py", bundle / "Web"],
+                       check=True, stdout=subprocess.DEVNULL)
+        for name in notices:
+            shutil.copy2(PACKAGE.ROOT / name, bundle / name)
+        path = bundle.parent / "windows.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            for file in bundle.rglob("*"):
+                if file.is_file():
+                    archive.write(file, file.relative_to(bundle.parent))
+        return path
+
+    def test_windows_package_needs_notices_and_source_links(self):
+        check_windows_zip(self.windows_zip())
+        with self.assertRaisesRegex(ValueError, "does not offer its source"):
+            check_windows_zip(self.windows_zip(offer=False))
+        for missing in ROOT_NOTICES:
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, missing):
+                check_windows_zip(self.windows_zip(notices=[name for name in ROOT_NOTICES if name != missing]))
 
 
 if __name__ == "__main__":

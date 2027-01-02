@@ -13,13 +13,13 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "TailRemote"
+            VALUE "CompanyName", "Bareum Cloud (unofficial modified build)" // Bareum
             VALUE "FileDescription", "@TV_FILE_DESCRIPTION@"
             VALUE "FileVersion", "@PROJECT_VERSION@.1" // Bareum
             VALUE "InternalName", "@TV_INTERNAL_NAME@"
-            VALUE "LegalCopyright", "TailRemote Contributors (AGPL-3.0)"
+            VALUE "LegalCopyright", "TailRemote Contributors; modifications Bareum Cloud (AGPL-3.0)" // Bareum
             VALUE "OriginalFilename", "@TV_ORIGINAL_FILENAME@"
-            VALUE "ProductName", "TailRemote"
+            VALUE "ProductName", "TailRemote (unofficial Bareum build)" // Bareum
             VALUE "ProductVersion", "@PROJECT_VERSION@-bareum.@BAREUM_REVISION@" // Bareum
         END
     END

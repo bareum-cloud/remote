@@ -1,7 +1,31 @@
-# Windows 보안 화면 시험판
+# Windows 시험판
 
-TailRemote 2.5.1의 이름, 서비스, 포트와 설정을 그대로 씁니다. Mac 앱의 설정과 접속 정책은 적용되지 않습니다.
-앱 자동 확인과 수동 업데이트, 설치 도우미를 껐습니다. 가상 디스플레이 드라이버는 기존 목록과 허용 주소, 고정 해시를 사용합니다.
+[English](#in-english)
+
+TailRemote 2.5.1의 Windows 보안 화면(잠금, 로그인, 관리자 허용 화면) 캡처를 고친 **비공식 시험판**입니다. TailRemote와 그 개발자와는 관계가
+없습니다. 이 시험판의 문제는 TailRemote가 아니라 [이 저장소](https://github.com/bareum-cloud/remote/issues)에 알려 주십시오.
+
+## 받기 전에
+
+- 프로그램 안의 이름, 아이콘, 서비스, 포트(7443, 7444), 설정은 TailRemote 2.5.1의 것 그대로입니다. **설치된 TailRemote가 있으면 덮어씁니다.**
+  돌아가려면 TailRemote의 원본 설치 파일이 필요합니다.
+- **Tailscale로 접속하면 접속 코드를 묻지 않습니다.** 같은 Tailscale 네트워크의 기기가 이 PC를 조작할 수 있습니다. 접속 코드를 묻는 것은
+  LAN / VPN뿐이며, 그 로그인은 암호화되지 않습니다. Mac 앱에서 바꾼 접속 정책은 들어 있지 않습니다.
+- 코드 서명이 없습니다. SmartScreen이 「Windows의 PC 보호」를 표시하면 **추가 정보 → 실행**을 골라야 설치됩니다. 회사 정책이나
+  스마트 앱 컨트롤이 막으면 이 파일은 쓸 수 없습니다. 보안 기능을 끄지 마십시오.
+- GitHub Actions에서 x64 빌드와 자동 시험을 거칩니다. 저희가 실제 PC에서 확인한 기록은 아직 없습니다.
+
+내려받을 파일은 [Releases](https://github.com/bareum-cloud/remote/releases/latest)에 있습니다. PowerShell에서 해시를 확인합니다.
+
+```powershell
+Get-FileHash .\Bareum-Remote-<버전>-windows-x64-experimental-setup.exe -Algorithm SHA256
+```
+
+## 밖으로 연결하는 곳
+
+바름클라우드는 이 앱의 사용 정보를 받지 않습니다. 앱 자동 확인과 수동 업데이트, 설치 도우미는 껐습니다. 웹 화면의 번역 파일과 가상 디스플레이
+드라이버 목록은 TailRemote의 서버(`dl.tailremote.com`, `updates.tailremote.com`)에서 받으므로 그 서버에 접속 기록이 남을 수 있습니다.
+드라이버는 기존 목록과 허용 주소, 고정 해시를 사용합니다.
 
 ## 멈춤과 복구
 
@@ -29,7 +53,7 @@ TMPDIR="${test_dir}" clang++ -std=c++20 windows/tests/test_bareum_capture.cpp -o
 "${test_dir}/capture"
 ```
 
-GitHub Actions의 Bareum Windows 워크플로는 수동으로 실행합니다. 선택한 커밋에서 x64 빌드, CTest, HTTP 계약과 설치 꾸러미를 검사합니다.
+GitHub Actions의 Bareum Windows 워크플로는 수동으로 실행하거나 릴리스를 만들 때 실행됩니다. 선택한 커밋에서 x64 빌드, CTest, HTTP 계약과 설치 꾸러미를 검사합니다.
 서명 없는 산출물 이름에 커밋이 들어가며 7일간 보관합니다. 파일 버전은 2.5.1의 네 번째 숫자가 1이고 제품 버전은
 `2.5.1-bareum.<커밋 앞 12자리>`입니다. Git 이력이 없는 소스 꾸러미의 제품 버전은 `2.5.1-bareum.source`입니다.
 상태 표시의 버전은 2.5.1입니다.
@@ -56,3 +80,20 @@ GitHub Actions의 Bareum Windows 워크플로는 수동으로 실행합니다. �
    서비스가 없는 경우와 등록만 된 경우도 설치 전후 상태를 대조합니다.
 4. 설치나 접속 복구에 실패하면 적용을 중단합니다. 전체 제거 없이 검증한 원본을 덮어 설치합니다.
    같은 서비스 선택을 지정하고 원래 시작 유형과 실행 상태를 복원합니다. 설정과 기존 접속 경로를 다시 확인합니다.
+
+## In English
+
+This is an **unofficial, experimental build** of TailRemote 2.5.1 that changes how the Windows secure desktop (lock, sign-in and
+administrator prompts) is captured. It is not affiliated with TailRemote or its developer. Report problems
+[here](https://github.com/bareum-cloud/remote/issues), not to TailRemote.
+
+- The name, icon, service, ports (7443 and 7444) and settings inside are those of TailRemote 2.5.1. **It replaces an installed TailRemote.**
+  To go back you need TailRemote's own installer.
+- **It does not ask for an access code over Tailscale.** Devices in the same Tailscale network can control this PC. Only LAN / VPN asks
+  for a code, and that sign-in is not encrypted. The access policy of our Mac app is not included.
+- It has no code signature. When SmartScreen shows "Windows protected your PC", you have to choose **More info → Run anyway**. If your
+  organization's policy or Smart App Control blocks it, you cannot use this file. Do not turn security features off.
+- GitHub Actions builds it for x64 and runs the automated tests. We have no record yet of a check on a real PC.
+- Bareum Cloud receives no usage data from it. App update checks and the update helper are off. Translations of the web page and the
+  virtual display driver list come from TailRemote's servers (`dl.tailremote.com`, `updates.tailremote.com`), which may log those requests.
+- To remove it, use **Settings → Apps → Installed apps → TailRemote (unofficial Bareum build)**.

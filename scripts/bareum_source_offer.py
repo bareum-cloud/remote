@@ -1,9 +1,12 @@
+import sys
 from html import escape
 from pathlib import Path
 from shutil import copy2
 from urllib.parse import urlsplit
+from zipfile import ZipFile
 
 CONFIG = Path(__file__).resolve().parents[1] / "macos/Packaging/BareumSourceURL.txt"
+ROOT_NOTICES = ("LICENSE", "NOTICE.bareum.md", "THIRD_PARTY_LICENSES.md")
 
 
 def read_source_url(path=CONFIG):
@@ -48,3 +51,27 @@ def add_web_source_offer(web, url):
                         "    content.prepend($('bareum-source-template').content.cloneNode(true));\n" + marker)
     panels.write_text(text, encoding="utf-8")
     copy2(Path(__file__).with_name("bareum-source.css"), web / "bareum-source.css")
+
+
+def check_windows_zip(path):
+    with ZipFile(path) as archive:
+        files = {Path(name).name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
+    root = CONFIG.parents[2]
+    for name in ROOT_NOTICES:
+        if files.get(name, b"").replace(b"\r\n", b"\n") != (root / name).read_bytes().replace(b"\r\n", b"\n"):
+            raise ValueError(f"Missing or different notice: {name}")
+    page = files["index.html"].decode("utf-8")
+    link = f'href="{escape(read_source_url(), quote=True)}"'
+    scripts = b"".join(data for name, data in files.items() if name.endswith(".js"))
+    if page.count(link) != 2 or b"bareum-source-template" not in scripts or "bareum-source.css" not in files:
+        raise ValueError("The web page does not offer its source")
+
+
+if __name__ == "__main__":
+    action, target = sys.argv[1], Path(sys.argv[2])
+    if action == "--web":
+        add_web_source_offer(target, read_source_url())
+    elif action == "--check-windows-zip":
+        check_windows_zip(target)
+    else:
+        sys.exit(f"Unknown action: {action}")
