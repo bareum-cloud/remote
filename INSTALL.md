@@ -63,7 +63,7 @@ cd "$HOME/bareum-build/remote"
 ```
 
 To build exactly what someone reviewed, use the full commit hash they give you.
-The source of a downloadable file is the tag of its release, such as `v1.3.1`:
+The source of a downloadable file is the tag of its release, such as `v1.3.2`:
 
 ```sh
 git checkout --detach <commit>

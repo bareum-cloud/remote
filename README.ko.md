@@ -16,9 +16,9 @@ Bareum Remote는 이 Mac의 화면을 다른 컴퓨터에서 보고 조작할 �
 
 ## TailRemote와 다른 점
 
-Bareum Remote 1.3.1은 TailRemote 2.5.1(커밋 [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6))을 바탕으로 Mac 앱과 웹 접속 화면을 고쳤습니다.
+Bareum Remote 1.3.2는 TailRemote 2.5.1(커밋 [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6))을 바탕으로 Mac 앱과 웹 접속 화면을 고쳤습니다.
 
-| | TailRemote 2.5.1 | Bareum Remote 1.3.1 |
+| | TailRemote 2.5.1 | Bareum Remote 1.3.2 |
 |---|---|---|
 | Tailscale 접속의 접속 코드 | 묻지 않음 | 기본으로 물음. 끌 수 있음 |
 | 포트 | Tailscale 7443, LAN / VPN 7444 | Tailscale 7453, LAN / VPN 7454 |
@@ -66,10 +66,10 @@ macOS 13 이상에서 씁니다.
 > 확인되지 않은 개발자 경고가 나옵니다. 이 경고를 직접 해제하고 쓸 분만 쓰십시오. 파일은 이 저장소에 공개된 태그의 코드를 GitHub Actions에서
 > 그대로 빌드한 것입니다. 불안하면 [직접 빌드](INSTALL.ko.md)해서 쓰십시오.
 
-1. 받은 파일이 Release의 `SHA256SUMS.txt`와 같은지 확인합니다. 1.3.1 파일의 예입니다.
+1. 받은 파일이 Release의 `SHA256SUMS.txt`와 같은지 확인합니다. 1.3.2 파일의 예입니다.
 
    ```sh
-   shasum -a 256 ~/Downloads/Bareum-Remote-1.3.1-macos-arm64.dmg
+   shasum -a 256 ~/Downloads/Bareum-Remote-1.3.2-macos-arm64.dmg
    ```
 2. DMG를 열고 **Bareum Remote**를 **Applications**로 끌어다 놓습니다.
 3. 앱을 한 번 엽니다. 경고가 나오면 **완료**를 누릅니다. **휴지통으로 이동**을 누르지 마십시오. 단추 이름은 macOS 버전에 따라 다를 수 있습니다.

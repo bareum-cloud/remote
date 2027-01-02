@@ -74,7 +74,7 @@ The full list is in [CHANGELOG.bareum.md](CHANGELOG.bareum.md) (Korean).
 
 ### Files
 
-The list covers Bareum Remote 1.3.1 and the experimental Windows build based on TailRemote `28e6ea6`.
+The list covers Bareum Remote 1.3.2 and the experimental Windows build based on TailRemote `28e6ea6`.
 
 **Added**
 

@@ -62,7 +62,7 @@ git clone https://github.com/bareum-cloud/remote.git "$HOME/bareum-build/remote"
 cd "$HOME/bareum-build/remote"
 ```
 
-누군가 검토한 소스를 그대로 빌드하려면 받은 커밋 해시 전체를 씁니다. 내려받는 파일과 같은 소스는 그 Release의 태그(예: `v1.3.1`)입니다.
+누군가 검토한 소스를 그대로 빌드하려면 받은 커밋 해시 전체를 씁니다. 내려받는 파일과 같은 소스는 그 Release의 태그(예: `v1.3.2`)입니다.
 
 ```sh
 git checkout --detach <커밋>

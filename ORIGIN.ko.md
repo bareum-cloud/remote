@@ -73,7 +73,7 @@ Bareum Remote에는 1.0과 1.1이 없습니다. 뷰어와 맞추어 1.2.0이 첫
 
 ### 파일
 
-TailRemote `28e6ea6`에서 Bareum Remote 1.3.1과 Windows 시험판까지 바뀐 파일입니다.
+TailRemote `28e6ea6`에서 Bareum Remote 1.3.2와 Windows 시험판까지 바뀐 파일입니다.
 
 **새로 만든 것**
 

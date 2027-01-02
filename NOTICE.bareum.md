@@ -1,4 +1,4 @@
-# Bareum Remote 1.3.1 소프트웨어 고지 / Software notices
+# Bareum Remote 1.3.2 소프트웨어 고지 / Software notices
 
 소스 / Source: https://github.com/bareum-cloud/remote
 

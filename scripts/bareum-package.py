@@ -13,7 +13,7 @@ from bareum_source_offer import add_web_source_offer, read_source_url
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "Bareum Remote"
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 BUNDLE_ID = "cloud.bareum.remote-host"
 EXECUTABLE = "BareumRemoteHost"
 DAEMON = BUNDLE_ID + ".daemon"

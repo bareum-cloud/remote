@@ -18,8 +18,8 @@ TailRemote 2.5.1의 Windows 보안 화면(잠금, 로그인, 관리자 허용 �
 내려받을 파일은 [Releases](https://github.com/bareum-cloud/remote/releases/latest)에 있습니다. PowerShell에서 받은 파일이 있는 폴더로 이동해 해당 명령의 결과를 `SHA256SUMS.txt`와 비교합니다.
 
 ```powershell
-Get-FileHash .\Bareum-Remote-1.3.1-windows-x64-experimental-setup.exe -Algorithm SHA256
-Get-FileHash .\Bareum-Remote-1.3.1-windows-x64-experimental.zip -Algorithm SHA256
+Get-FileHash .\Bareum-Remote-1.3.2-windows-x64-experimental-setup.exe -Algorithm SHA256
+Get-FileHash .\Bareum-Remote-1.3.2-windows-x64-experimental.zip -Algorithm SHA256
 ```
 
 ## 밖으로 연결하는 곳

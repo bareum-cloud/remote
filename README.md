@@ -17,9 +17,9 @@ problems with this app to them.
 
 ## What is different from TailRemote
 
-Bareum Remote 1.3.1 modifies the Mac app and web sign-in screen from TailRemote 2.5.1 (commit [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6)).
+Bareum Remote 1.3.2 modifies the Mac app and web sign-in screen from TailRemote 2.5.1 (commit [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6)).
 
-| | TailRemote 2.5.1 | Bareum Remote 1.3.1 |
+| | TailRemote 2.5.1 | Bareum Remote 1.3.2 |
 |---|---|---|
 | Access code over Tailscale | Not asked | Asked by default. You can turn it off |
 | Ports | Tailscale 7443, LAN / VPN 7444 | Tailscale 7453, LAN / VPN 7454 |
@@ -69,10 +69,10 @@ Apple silicon and macOS 13 or later.
 > Actions builds the file from the public code of its tag in this repository, unchanged. If you are not comfortable with this,
 > [build it yourself](INSTALL.md).
 
-1. Check that the file matches `SHA256SUMS.txt` in the release. For version 1.3.1:
+1. Check that the file matches `SHA256SUMS.txt` in the release. For version 1.3.2:
 
    ```sh
-   shasum -a 256 ~/Downloads/Bareum-Remote-1.3.1-macos-arm64.dmg
+   shasum -a 256 ~/Downloads/Bareum-Remote-1.3.2-macos-arm64.dmg
    ```
 2. Open the DMG and drag **Bareum Remote** to **Applications**.
 3. Open the app once. When the warning appears, press **Done**, not **Move to Trash**. Button labels may vary by macOS version.
