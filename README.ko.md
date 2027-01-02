@@ -14,6 +14,17 @@ Bareum Remote는 이 Mac의 화면을 다른 컴퓨터에서 보고 조작할 �
 
 **[설치 파일 내려받기](https://github.com/bareum-cloud/remote/releases/latest)** · [설치 방법과 서명 안내](#내려받아-설치하기) · [직접 빌드](#빌드하고-설치하기)
 
+## 만든 이유
+
+원격으로 접속해 한글을 입력할 때도 Mac의 기본 한/영 전환 키인 Caps Lock을 그대로 쓰고 싶어서 TailRemote를 고쳐 만들었습니다. Mac에서 Caps Lock으로 입력 소스를 전환하도록 켜 두었다면, 원격에서 누른 Caps Lock도 한/영을 바꿉니다.
+
+보안도 강화했습니다.
+
+- Tailscale로 접속할 때도 기본으로 접속 코드를 묻습니다.
+- 1분 안에 코드를 다섯 번 틀리면 다음 시도를 잠시 막습니다.
+- 기기가 접속하면 Mac에 알림을 띄웁니다. 접속한 기기를 보고 한 기기씩 끊을 수 있습니다.
+- 접속 코드를 새로 만들면 연결된 기기가 모두 끊기고 이전 코드는 쓸 수 없습니다.
+
 ## TailRemote와 다른 점
 
 Bareum Remote 1.3.2는 TailRemote 2.5.1(커밋 [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6))을 바탕으로 Mac 앱과 웹 접속 화면을 고쳤습니다.

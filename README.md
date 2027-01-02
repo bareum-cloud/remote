@@ -15,6 +15,17 @@ problems with this app to them.
 
 **[Download](https://github.com/bareum-cloud/remote/releases/latest)** · [How to install, and about the signature](#download-and-install) · [Build it yourself](#build-and-install)
 
+## Why we made it
+
+We modified TailRemote because we wanted to keep using Caps Lock, the Mac's default key for switching between Korean and English, when typing Korean over a remote connection. If Caps Lock is set to switch input sources on the Mac, pressing it remotely switches them too.
+
+We also strengthened security.
+
+- An access code is required by default over Tailscale too.
+- Five wrong codes within one minute temporarily block further attempts.
+- The Mac shows a notification when a device connects. You can see connected devices and disconnect them one at a time.
+- Creating a new access code disconnects every device and invalidates the old code.
+
 ## What is different from TailRemote
 
 Bareum Remote 1.3.2 modifies the Mac app and web sign-in screen from TailRemote 2.5.1 (commit [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6)).
