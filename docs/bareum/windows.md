@@ -15,10 +15,11 @@ TailRemote 2.5.1의 Windows 보안 화면(잠금, 로그인, 관리자 허용 �
   스마트 앱 컨트롤이 막으면 이 파일은 쓸 수 없습니다. 보안 기능을 끄지 마십시오.
 - GitHub Actions에서 x64 빌드와 자동 시험을 거칩니다. 저희가 실제 PC에서 확인한 기록은 아직 없습니다.
 
-내려받을 파일은 [Releases](https://github.com/bareum-cloud/remote/releases/latest)에 있습니다. PowerShell에서 해시를 확인합니다.
+내려받을 파일은 [Releases](https://github.com/bareum-cloud/remote/releases/latest)에 있습니다. PowerShell에서 받은 파일이 있는 폴더로 이동해 해당 명령의 결과를 `SHA256SUMS.txt`와 비교합니다.
 
 ```powershell
-Get-FileHash .\Bareum-Remote-<버전>-windows-x64-experimental-setup.exe -Algorithm SHA256
+Get-FileHash .\Bareum-Remote-1.3.1-windows-x64-experimental-setup.exe -Algorithm SHA256
+Get-FileHash .\Bareum-Remote-1.3.1-windows-x64-experimental.zip -Algorithm SHA256
 ```
 
 ## 밖으로 연결하는 곳
@@ -54,7 +55,7 @@ TMPDIR="${test_dir}" clang++ -std=c++20 windows/tests/test_bareum_capture.cpp -o
 ```
 
 GitHub Actions의 Bareum Windows 워크플로는 수동으로 실행하거나 릴리스를 만들 때 실행됩니다. 선택한 커밋에서 x64 빌드, CTest, HTTP 계약과 설치 꾸러미를 검사합니다.
-서명 없는 산출물 이름에 커밋이 들어가며 7일간 보관합니다. 파일 버전은 2.5.1의 네 번째 숫자가 1이고 제품 버전은
+서명 없는 설치 파일과 ZIP을 담은 산출물 이름에 커밋이 들어가며 7일간 보관합니다. 파일 버전은 2.5.1의 네 번째 숫자가 1이고 제품 버전은
 `2.5.1-bareum.<커밋 앞 12자리>`입니다. Git 이력이 없는 소스 꾸러미의 제품 버전은 `2.5.1-bareum.source`입니다.
 상태 표시의 버전은 2.5.1입니다.
 
