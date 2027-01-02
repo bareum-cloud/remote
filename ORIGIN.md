@@ -69,6 +69,7 @@ There is no 1.0 or 1.1 of Bareum Remote. The first version is 1.2.0, to match th
 | 1.2.3 | 29 December 2026 | Bareum artwork across the app bundle, source links in the web and Mac interfaces, bundled third-party notices, and checks for macOS builds |
 | 1.3.0 | 29 December 2026 | Merged TailRemote 2.5.1, preserved input order and unreadable settings, and added a web sign-in limit message. The terminal keeps the 2.4.0 format |
 | 1.3.1 | 2 January 2027 | Builds downloadable installers. Closes the file when a download from the Mac is cut off. The experimental Windows build carries the source link, the notice of changes and an unofficial label |
+| 1.3.2 | 2 January 2027 | Fixes files downloaded from the Mac app being cut short at the end. 1.3.1 was not released; its changes are included in 1.3.2 |
 
 The full list is in [CHANGELOG.bareum.md](CHANGELOG.bareum.md) (Korean).
 

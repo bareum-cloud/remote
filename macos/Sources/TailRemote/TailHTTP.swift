@@ -578,9 +578,9 @@ final class TailHTTPConnection: @unchecked Sendable {
             })
         }
     }
-    private func lingerClose(timeout: TimeInterval) async {
-        // TCP FIN을 보내고 상대의 연결 종료나 남은 요청 바이트를 기다린다(RFC 9112 §9.6).
-        if timeout > 0 { timer.schedule(deadline: .now() + timeout) }
+    private func lingerClose(timeout: TimeInterval) async { // Bareum
+        // TCP FIN을 보내고 상대의 연결 종료나 남은 요청 바이트를 기다린다(RFC 9112 §9.6). // Bareum
+        if timeout > 0 { timer.schedule(deadline: .now() + timeout) } // Bareum
         defer { timer.schedule(deadline: .distantFuture) }
         let finSent: Bool = await withCheckedContinuation { continuation in
             connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { error in
@@ -672,9 +672,9 @@ final class TailHTTPConnection: @unchecked Sendable {
                 try? await HTTPFileIO.run { try file.handle.close() }
             }
             if close || !sent {
-                if sent && (!bodyComplete || response.file != nil) {
-                    // 파일 쓰기 완료 콜백 뒤에도 송신 버퍼에 데이터가 남을 수 있다.
-                    await lingerClose(timeout: bodyComplete ? timeout : 2.0)
+                if sent && (!bodyComplete || response.file != nil) { // Bareum
+                    // 파일 쓰기 완료 콜백 뒤에도 송신 버퍼에 데이터가 남을 수 있다. // Bareum
+                    await lingerClose(timeout: bodyComplete ? timeout : 2.0) // Bareum
                 }
                 return
             }

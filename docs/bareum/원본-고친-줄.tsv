@@ -21,7 +21,7 @@ macos/Sources/TailRemote/Platform/PrivilegedInputDaemon.swift	11	9	데몬 plist�
 macos/Sources/TailRemote/Server.swift	25	18	자기 이름 확인에 쓸 테일넷 URL 읽기, 관문 공유와 로컬 및 테일넷 연결, 번역 폴더 전달, 시험 리스너를 루프백에 한정 · 서버가 실제로 확보한 LAN 포트를 화면에 전달 · 수신기 종료 시 남은 연결과 전송을 정리
 macos/Sources/TailRemote/ServerDirectAuth.swift	5	4	LAN 요청 관문과 쿠키 이름 분리
 macos/Sources/TailRemote/TSAccess.swift	13	7	전용 포트와 게시 관리, 접속 상태 조회, 앱 서명에 자원 검사 포함
-macos/Sources/TailRemote/TailHTTP.swift	14	3	본문 조각을 받을 때마다 접속 확인 · 시험에서 수신 실패 상태를 전달 · 내려받기 헤더와 본문 조각마다 쓰기 시간을 제한하고 연결 작업을 취소하면 대기를 종료
+macos/Sources/TailRemote/TailHTTP.swift	20	8	본문 조각을 받을 때마다 접속 확인 · 시험에서 수신 실패 상태를 전달 · 내려받기 헤더와 본문 조각마다 쓰기 시간을 제한하고 연결 작업을 취소하면 대기를 종료 · 내려받기 응답을 TCP FIN으로 마무리하고 상대의 연결 종료를 기다림
 macos/Sources/TailRemote/UI/AppLanguage.swift	1	1	번역의 제품 이름과 포트
 macos/Sources/TailRemote/UI/HubShareCards.swift	42	21	접속 차단과 미설치 안내, LAN 주소 폭과 재발급 단추 숨김, 실패 링크 가림 · 실제 LAN 수신과 포트 변경 실패를 함께 표시
 macos/Sources/TailRemote/UI/HubViewModel.swift	66	52	접속 설정 연결, 사용자 선택으로만 로그인 등록, 코드가 든 LAN 링크의 숨김 복사, 접속자 교체 표시, 원격 잠금 해제 오류 안내 · 실제 LAN 수신 포트와 접속 가능한 Tailscale 주소 사용 · 깨우기 전송 함수를 바꿔 표시 시험 · 취소된 기기 조회 재시도
