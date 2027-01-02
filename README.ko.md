@@ -12,20 +12,20 @@ Bareum Remote는 이 Mac의 화면을 다른 컴퓨터에서 보고 조작할 �
 - **조작할 Mac**에 Bareum Remote를 설치합니다.
 - 다른 Mac의 [Bareum Remote Viewer](https://github.com/bareum-cloud/remote-viewer)나 웹 브라우저로 접속합니다.
 
-**아직 내려받을 수 있는 설치 파일이 없습니다.** 소스에서 빌드해야 합니다.
+**[설치 파일 내려받기](https://github.com/bareum-cloud/remote/releases/latest)** · [설치 방법과 서명 안내](#내려받아-설치하기) · [직접 빌드](#빌드하고-설치하기)
 
 ## TailRemote와 다른 점
 
-Bareum Remote 1.3.0은 TailRemote 2.5.1(커밋 [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6))을 바탕으로 Mac 앱과 웹 접속 화면을 고쳤습니다.
+Bareum Remote 1.3.1은 TailRemote 2.5.1(커밋 [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6))을 바탕으로 Mac 앱과 웹 접속 화면을 고쳤습니다.
 
-| | TailRemote 2.5.1 | Bareum Remote 1.3.0 |
+| | TailRemote 2.5.1 | Bareum Remote 1.3.1 |
 |---|---|---|
 | Tailscale 접속의 접속 코드 | 묻지 않음 | 기본으로 물음. 끌 수 있음 |
 | 포트 | Tailscale 7443, LAN / VPN 7444 | Tailscale 7453, LAN / VPN 7454 |
 | 터미널 명령 | `tailremote` | `bareum-remote`는 2.4.0의 명령과 출력 형식을 유지합니다. `--version`은 없습니다 |
 | 로그인 시 실행 | 첫 실행 시 자동 등록 시도 | 창에서 직접 켭니다 |
 | 원격에서 누른 Caps Lock | 일반 Caps Lock | Mac에서 Caps Lock 전환을 켜 둔 경우 입력 소스를 바꿈 |
-| 업데이트 | TailRemote 업데이트 서버를 확인 | 확인하지 않음. 새 버전은 직접 빌드 |
+| 업데이트 | TailRemote 업데이트 서버를 확인 | 확인하지 않음. 새 버전은 직접 내려받거나 빌드 |
 
 더한 기능은 다음과 같습니다.
 
@@ -55,6 +55,40 @@ Bareum Remote 1.3.0은 TailRemote 2.5.1(커밋 [`28e6ea6`](https://github.com/Le
 - Xcode 또는 Xcode Command Line Tools(Swift 5.10 이상). 저희는 macOS 27의 Swift 6.4로 빌드합니다.
 - [CMake](https://cmake.org/). 예: `brew install cmake`
 - 인터넷 연결. 첫 단계에서 Mbed TLS 소스를 내려받아 SHA-256을 확인합니다.
+
+## 내려받아 설치하기
+
+[Releases](https://github.com/bareum-cloud/remote/releases/latest)에서 `Bareum-Remote-<버전>-macos-arm64.dmg`를 받습니다. Apple Silicon Mac과
+macOS 13 이상에서 씁니다.
+
+> [!IMPORTANT]
+> 저희는 아직 Apple 개발자로 등록하지 않았습니다. 앱은 임시 서명만 되어 있고 Apple의 공증을 받지 않았습니다. 그래서 처음 열 때
+> 확인되지 않은 개발자 경고가 나옵니다. 이 경고를 직접 해제하고 쓸 분만 쓰십시오. 파일은 이 저장소에 공개된 태그의 코드를 GitHub Actions에서
+> 그대로 빌드한 것입니다. 불안하면 [직접 빌드](INSTALL.ko.md)해서 쓰십시오.
+
+1. 받은 파일이 Release의 `SHA256SUMS.txt`와 같은지 확인합니다. `shasum -a 256 ~/Downloads/Bareum-Remote-<버전>-macos-arm64.dmg`
+2. DMG를 열고 **Bareum Remote**를 **Applications**로 끌어다 놓습니다.
+3. 앱을 한 번 엽니다. 경고가 나오면 **완료**를 누릅니다. **휴지통으로 이동**을 누르지 마십시오.
+4. **시스템 설정 → 개인정보 보호 및 보안**을 열고 아래로 내려 **그래도 열기**를 누릅니다. 이 단추는 앱을 열어 본 뒤 약 1시간 동안 보입니다.
+5. 경고가 다시 나오면 **열기**를 누릅니다. 그 뒤에는 평소처럼 열립니다.
+
+Apple의 안내는 [Mac에서 안전하게 앱 열기](https://support.apple.com/ko-kr/102445)에 있습니다. Gatekeeper를 통째로 끄지 마십시오.
+
+**업데이트.** 앱을 종료하고 새 DMG의 앱으로 바꿉니다. 임시 서명이라 macOS가 새 버전을 다른 앱으로 봅니다. 위 경고를 다시 해제하고 화면 기록과
+손쉬운 사용 권한도 다시 허용해야 합니다. 스위치가 켜져 있는데 동작하지 않으면 목록에서 앱을 **−**로 지우고 다시 넣습니다. 잠금 화면에서 입력하는
+「원격 잠금 해제」는 임시 서명한 앱에서 켤 수 없습니다.
+
+**터미널 명령.** 내려받은 앱은 `bareum-remote` 명령을 연결하지 않습니다. 쓰려면 직접 연결합니다.
+
+```sh
+mkdir -p ~/.local/bin
+ln -s "/Applications/Bareum Remote.app/Contents/MacOS/BareumRemoteHost" ~/.local/bin/bareum-remote
+```
+
+**제거.** 앱에서 「로그인 시 실행」을 끄고 앱을 종료한 뒤 휴지통에 넣습니다. 설정은 `~/Library/Application Support/BareumRemoteHost/`에 남습니다.
+
+**Windows 시험판.** `Bareum-Remote-<버전>-windows-x64-experimental-setup.exe`는 TailRemote 2.5.1을 고친 **비공식 시험판**입니다. 안의
+이름은 TailRemote이고, 설치된 TailRemote가 있으면 덮어씁니다. 받기 전에 [Windows 안내](docs/bareum/windows.md)를 읽으십시오.
 
 ## 빌드하고 설치하기
 
@@ -168,7 +202,7 @@ Tailscale 링크에는 코드가 없습니다.
 
 - **지원하는 것:** `macos/`의 Mac 앱과 그 앱이 보내는 웹 화면입니다.
 - **Windows 시험판**은 TailRemote 2.5.1의 이름과 설정, 포트, 서비스를 유지합니다. 회전 화면의 PIN 캡처를 고쳤고
-  앱 업데이트는 껐습니다. 가상 디스플레이 드라이버 목록은 계속 조회합니다. [시험과 원복 안내](docs/bareum/windows.md)를 확인하십시오.
+  앱 업데이트는 껐습니다. 웹 화면의 번역 파일과 가상 디스플레이 드라이버 목록은 TailRemote 서버에서 받습니다. [시험과 원복 안내](docs/bareum/windows.md)를 확인하십시오.
 - `linux/`는 원본 그대로이며 지원하지 않습니다. Linux에서는
   [TailRemote](https://github.com/LewisOrton/tailremote)를 쓰십시오.
 - `SKILL.md`, `docs/DEVELOPMENT.md`, `docs/i18n/`은 TailRemote의 문서입니다. 첫머리에 안내 한 줄만 더하고 그대로 두었습니다. 이 앱이

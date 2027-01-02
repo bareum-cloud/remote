@@ -13,20 +13,20 @@ problems with this app to them.
 - Install Bareum Remote on the Mac you want to **control**.
 - Connect to it with [Bareum Remote Viewer](https://github.com/bareum-cloud/remote-viewer) on another Mac, or with a web browser.
 
-There is **no ready-made download yet**. You build it from source.
+**[Download](https://github.com/bareum-cloud/remote/releases/latest)** · [How to install, and about the signature](#download-and-install) · [Build it yourself](#build-and-install)
 
 ## What is different from TailRemote
 
-Bareum Remote 1.3.0 modifies the Mac app and web sign-in screen from TailRemote 2.5.1 (commit [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6)).
+Bareum Remote 1.3.1 modifies the Mac app and web sign-in screen from TailRemote 2.5.1 (commit [`28e6ea6`](https://github.com/LewisOrton/tailremote/commit/28e6ea6)).
 
-| | TailRemote 2.5.1 | Bareum Remote 1.3.0 |
+| | TailRemote 2.5.1 | Bareum Remote 1.3.1 |
 |---|---|---|
 | Access code over Tailscale | Not asked | Asked by default. You can turn it off |
 | Ports | Tailscale 7443, LAN / VPN 7444 | Tailscale 7453, LAN / VPN 7454 |
 | Terminal command | `tailremote` | `bareum-remote` keeps the 2.4.0 commands and output format and omits `--version` |
 | Launch at login | Attempts registration on first launch | You turn it on in the app |
 | Caps Lock from the remote side | Normal Caps Lock | Switches this Mac's input source when Caps Lock switching is enabled |
-| Updates | Checks the TailRemote update server | No update check. You build a new version yourself |
+| Updates | Checks the TailRemote update server | No update check. You download or build a new version yourself |
 
 It also adds:
 
@@ -57,6 +57,44 @@ Tailscale address asks for no code.
 - Xcode or the Xcode Command Line Tools, with Swift 5.10 or later. We build with Swift 6.4 on macOS 27
 - [CMake](https://cmake.org/), for example `brew install cmake`
 - An internet connection. The first step downloads the Mbed TLS source and checks its SHA-256
+
+## Download and install
+
+Get `Bareum-Remote-<version>-macos-arm64.dmg` from [Releases](https://github.com/bareum-cloud/remote/releases/latest). It is for a Mac with
+Apple silicon and macOS 13 or later.
+
+> [!IMPORTANT]
+> We have not joined the Apple Developer Program yet. The app is only signed ad hoc and is not notarized by Apple, so macOS warns
+> about an unidentified developer the first time you open it. Use it only if you are willing to override that warning yourself. GitHub
+> Actions builds the file from the public code of its tag in this repository, unchanged. If you are not comfortable with this,
+> [build it yourself](INSTALL.md).
+
+1. Check that the file matches `SHA256SUMS.txt` in the release: `shasum -a 256 ~/Downloads/Bareum-Remote-<version>-macos-arm64.dmg`
+2. Open the DMG and drag **Bareum Remote** to **Applications**.
+3. Open the app once. When the warning appears, press **Done**, not **Move to Trash**.
+4. Open **System Settings → Privacy & Security**, scroll down and press **Open Anyway**. The button is there for about an hour after you
+   tried to open the app.
+5. When the warning appears again, press **Open**. After that the app opens normally.
+
+Apple explains this in [Safely open apps on your Mac](https://support.apple.com/102445). Do not turn Gatekeeper off altogether.
+
+**Update.** Quit the app and replace it with the one in the new DMG. Because of the ad hoc signature, macOS sees each new version as a
+different app: override the warning again and allow Screen Recording and Accessibility again. If a switch is on but does not work,
+remove the app from the list with **−** and add it again. Remote Unlock (typing on the lock screen) cannot be turned on in an ad hoc build.
+
+**Terminal command.** The downloaded app does not link the `bareum-remote` command. To use it, link it yourself:
+
+```sh
+mkdir -p ~/.local/bin
+ln -s "/Applications/Bareum Remote.app/Contents/MacOS/BareumRemoteHost" ~/.local/bin/bareum-remote
+```
+
+**Uninstall.** Turn off **Launch at login** in the app, quit it and move it to the Trash. Your settings stay in
+`~/Library/Application Support/BareumRemoteHost/`.
+
+**Experimental Windows build.** `Bareum-Remote-<version>-windows-x64-experimental-setup.exe` is an **unofficial, experimental** version of
+TailRemote 2.5.1. It calls itself TailRemote inside and replaces an installed TailRemote. Read the
+[Windows notes](docs/bareum/windows.md#in-english) first.
 
 ## Build and install
 
@@ -174,8 +212,9 @@ Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 - **Supported: the Mac app** in `macos/`, together with the web page it serves.
 - **Experimental Windows build** for PIN capture on rotated displays. It keeps the TailRemote 2.5.1 name, settings,
-  ports and service. App updates are disabled. Virtual display driver metadata is still fetched.
-  See the [test and rollback notes](docs/bareum/windows.md) in Korean.
+  ports and service. App updates are disabled. Translations of the web page and virtual display driver metadata
+  still come from TailRemote's servers.
+  See the [Windows notes](docs/bareum/windows.md#in-english).
 - The unchanged `linux/` code is unsupported. On Linux, use
   [TailRemote](https://github.com/LewisOrton/tailremote) itself.
 - `SKILL.md`, `docs/DEVELOPMENT.md` and `docs/i18n/` are TailRemote's documents, kept as they were with a note at the top. They

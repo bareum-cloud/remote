@@ -5,7 +5,8 @@
 사람과 AI 코딩 도구가 함께 읽는 안내입니다. **조작할 Mac**에서 순서대로 실행하십시오. 접속하는 쪽 Mac에는
 [Bareum Remote Viewer](https://github.com/bareum-cloud/remote-viewer/blob/main/INSTALL.ko.md)를 설치하거나 브라우저를 쓰면 됩니다.
 
-내려받을 수 있는 앱은 없습니다. 빌드에는 몇 분이 걸립니다.
+이 안내는 소스에서 빌드하는 방법입니다. 빌드에는 몇 분이 걸립니다. 설치 파일을 받아 쓰려면 [README](README.ko.md#내려받아-설치하기)를
+보십시오.
 
 ## AI 도구가 지킬 것
 
@@ -61,7 +62,7 @@ git clone https://github.com/bareum-cloud/remote.git "$HOME/bareum-build/remote"
 cd "$HOME/bareum-build/remote"
 ```
 
-아직 릴리스 태그가 없습니다. 누군가 검토한 소스를 그대로 빌드하려면 받은 커밋 해시 전체를 씁니다.
+누군가 검토한 소스를 그대로 빌드하려면 받은 커밋 해시 전체를 씁니다. 내려받는 파일과 같은 소스는 그 Release의 태그(예: `v1.3.1`)입니다.
 
 ```sh
 git checkout --detach <커밋>
@@ -222,4 +223,4 @@ Tailscale 주소를 닫고, 로그인 시 실행을 풀고, 앱을 휴지통으�
 | `/Applications`에 `Permission denied` | `applications_dir="$HOME/Applications"`로 정합니다. `sudo`를 쓰지 않습니다 |
 | `command not found: bareum-remote` | `~/.local/bin`이 `PATH`에 없습니다. 전체 경로로 실행합니다 |
 | 창에서 HTTPS 인증서가 필요하다고 함 | 사람이 Tailscale 네트워크의 [HTTPS 인증서](https://tailscale.com/docs/how-to/set-up-https-certificates)를 켭니다 |
-| macOS가 앱을 열 수 없다고 함 | 이 Mac에서 빌드한 앱에서는 나오지 않아야 합니다. 멈추고 묻습니다 |
+| macOS가 앱을 열 수 없다고 함 | 이 Mac에서 빌드한 앱에서는 나오지 않아야 합니다. 멈추고 묻습니다. 내려받은 앱이면 [README](README.ko.md#내려받아-설치하기)의 절차대로 사람이 직접 엽니다 |

@@ -68,12 +68,13 @@ There is no 1.0 or 1.1 of Bareum Remote. The first version is 1.2.0, to match th
 | 1.2.2 | 28 December 2026 | Three tabs, an access code card, a status bar and menus. Opening other devices in Bareum Remote Viewer. Fixes to the code requirement and to how LAN / VPN is shown |
 | 1.2.3 | 29 December 2026 | Bareum artwork across the app bundle, source links in the web and Mac interfaces, bundled third-party notices, and checks for macOS builds |
 | 1.3.0 | 29 December 2026 | Merged TailRemote 2.5.1, preserved input order and unreadable settings, and added a web sign-in limit message. The terminal keeps the 2.4.0 format |
+| 1.3.1 | 2 January 2027 | Builds downloadable installers. Closes the file when a download from the Mac is cut off. The experimental Windows build carries the source link, the notice of changes and an unofficial label |
 
 The full list is in [CHANGELOG.bareum.md](CHANGELOG.bareum.md) (Korean).
 
 ### Files
 
-The list covers Bareum Remote 1.3.0 and the experimental Windows build based on TailRemote `28e6ea6`.
+The list covers Bareum Remote 1.3.1 and the experimental Windows build based on TailRemote `28e6ea6`.
 
 **Added**
 
@@ -83,15 +84,16 @@ The list covers Bareum Remote 1.3.0 and the experimental Windows build based on 
 - `macos/bareum-install.sh`, `macos/bareum-package.sh`, `macos/bareum-uninstall.sh`
 - `scripts/bareum-installation.py`, `scripts/bareum-package.py`, `scripts/test-bareum-host.py`, `scripts/upstream-check.sh`
 - `scripts/bareum_artwork.py`, `scripts/bareum_source_offer.py`, `scripts/bareum-source.css` and `scripts/test-bareum-package.py`
+- `scripts/bareum-ctest.sh`, `scripts/bareum-dmg.sh`, `scripts/bareum-release-check.sh` and `docs/releases/`
 - `docs/bareum/` includes the [Windows test and rollback notes](docs/bareum/windows.md).
-- `.github/workflows/bareum-windows.yml` adapts the upstream Windows build for manual runs.
+- `.github/workflows/bareum-windows.yml` adapts the upstream Windows build for manual runs and releases.
 - `windows/Bareum.cmake`, `Bareum*.h` under `windows/host/` and `windows/tests/test_bareum_*.cpp`
 - `CHANGELOG.bareum.md`, `INSTALL.md`, `INSTALL.ko.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
 
 **Modified**
 
 - The Windows host and panel change secure desktop capture and disable application updates. The Windows build
-  scripts and version resource identify test builds. [Changed lines](docs/bareum/원본-고친-줄.tsv) lists each modified file.
+  scripts, version resource and installer label it as an unofficial test build, and the package carries the notice of changes and the source link. [Changed lines](docs/bareum/원본-고친-줄.tsv) lists each modified file.
 
 - `macos/Sources/TailRemote/`: 30 files. `macos/Sources/VirtualDisplay/`: 2 files. `macos/Tests/HostHTTPServerTests/`: 11 files.
   Every line we added to these ends with `// Bareum`
@@ -107,7 +109,8 @@ The list covers Bareum Remote 1.3.0 and the experimental Windows build based on 
 
 - `.github/FUNDING.yml`, the button for donating to TailRemote's developer
 - `.github/workflows/close-prs.yml`, which commented on and closed external PRs under the TailRemote name
-- `.github/workflows/build-windows.yml` and `.github/workflows/release.yml`, which built TailRemote artifacts
+- `.github/workflows/build-windows.yml`, which built TailRemote artifacts. `.github/workflows/release.yml` did too; it is now a new workflow
+  that makes the releases of Bareum Remote
 
 To see it for yourself:
 

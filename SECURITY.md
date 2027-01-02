@@ -23,7 +23,7 @@ not paste it as it is. Do not attach memory dumps.
 
 ## Supported versions
 
-Fixes go into the latest version only. There is no ready-made download yet, so a fix reaches you when you build the new source.
+Fixes go into the latest version only. The app does not check for updates, so a fix reaches you when you download the new release or build the new source.
 
 The unsigned Windows test build shares TailRemote's settings and service. App updates are disabled.
 The Windows test build and unchanged Linux code are outside Mac support.

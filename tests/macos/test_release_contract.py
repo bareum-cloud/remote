@@ -288,7 +288,12 @@ class MacOSReleaseContractTest(unittest.TestCase):
         self.assertEqual(run.splitlines(), [
             'app=$(./macos/bareum-package.sh)',
             'python3 scripts/test-bareum-host.py --bundle "$app" --no-app-exec',
+            """printf 'app=%s\\n' "$app" >> "$GITHUB_OUTPUT\"""",
         ])
+        # 릴리스는 방금 확인한 그 앱을 포장한다.
+        package = CHECKS_YML.read_text(encoding="utf-8").partition("- name: Package the verified bundle\n")[2]
+        self.assertIn("APP: ${{ steps.bundle.outputs.app }}", package)
+        self.assertIn('run: ./scripts/bareum-dmg.sh "$APP" Bareum-Remote dist', package)
 
 
 if __name__ == "__main__":

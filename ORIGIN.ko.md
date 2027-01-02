@@ -67,12 +67,13 @@ Bareum Remote에는 1.0과 1.1이 없습니다. 뷰어와 맞추어 1.2.0이 첫
 | 1.2.2 | 2026년 12월 28일 | 세 탭, 접속 코드 카드, 상태바, 메뉴가 생겼습니다. 다른 기기를 Bareum Remote Viewer로 엽니다. 코드 요구와 LAN / VPN 표시의 문제를 고쳤습니다 |
 | 1.2.3 | 2026년 12월 29일 | 꾸러미에 바름 아이콘을 쓰고, 웹과 Mac 앱에 소스 링크를 표시합니다. 제삼자 고지를 꾸러미에 넣고 Mac 빌드 자동 검사를 고쳤습니다 |
 | 1.3.0 | 2026년 12월 29일 | TailRemote 2.5.1을 병합했습니다. 입력 순서와 설정 저장을 고치고 웹에 시도 한도 안내를 더했습니다. 터미널은 2.4.0 형식을 유지합니다 |
+| 1.3.1 | 2027년 1월 2일 | 내려받을 수 있는 설치 파일을 만듭니다. Mac에서 끊긴 내려받기의 파일을 닫습니다. Windows 시험판에 소스 링크와 수정 고지, 비공식 수정본 표시를 넣었습니다 |
 
 전체 목록은 [CHANGELOG.bareum.md](CHANGELOG.bareum.md)에 있습니다.
 
 ### 파일
 
-TailRemote `28e6ea6`에서 Bareum Remote 1.3.0과 Windows 시험판까지 바뀐 파일입니다.
+TailRemote `28e6ea6`에서 Bareum Remote 1.3.1과 Windows 시험판까지 바뀐 파일입니다.
 
 **새로 만든 것**
 
@@ -82,14 +83,15 @@ TailRemote `28e6ea6`에서 Bareum Remote 1.3.0과 Windows 시험판까지 바뀐
 - `macos/bareum-install.sh`, `macos/bareum-package.sh`, `macos/bareum-uninstall.sh`
 - `scripts/bareum-installation.py`, `scripts/bareum-package.py`, `scripts/test-bareum-host.py`, `scripts/upstream-check.sh`
 - `scripts/bareum_artwork.py`, `scripts/bareum_source_offer.py`, `scripts/bareum-source.css`, `scripts/test-bareum-package.py`
+- `scripts/bareum-ctest.sh`, `scripts/bareum-dmg.sh`, `scripts/bareum-release-check.sh`, `docs/releases/`
 - `docs/bareum/`에 [Windows 시험과 원복 안내](docs/bareum/windows.md)를 더했습니다.
-- `.github/workflows/bareum-windows.yml`은 원본 Windows 빌드를 수동 실행용으로 바꾼 것입니다.
+- `.github/workflows/bareum-windows.yml`은 원본 Windows 빌드를 수동 실행과 릴리스용으로 바꾼 것입니다.
 - `windows/Bareum.cmake`, `windows/host/` 아래의 `Bareum*.h`, `windows/tests/test_bareum_*.cpp`
 - `CHANGELOG.bareum.md`, `INSTALL.md`, `INSTALL.ko.md`, `NOTICE.bareum.md`, `ORIGIN.md`, `ORIGIN.ko.md`, `README.ko.md`
 
 **고친 것**
 
-- Windows 호스트의 보안 화면 캡처를 고치고 호스트와 패널의 앱 업데이트를 껐습니다. 빌드 스크립트와 버전 리소스에서 시험판을 구별합니다. [원본에서 고친 줄](docs/bareum/원본-고친-줄.tsv)에 파일별로 적었습니다.
+- Windows 호스트의 보안 화면 캡처를 고치고 호스트와 패널의 앱 업데이트를 껐습니다. 빌드 스크립트, 버전 리소스와 설치기에서 비공식 시험판임을 표시하고, 꾸러미에 수정 고지와 소스 링크를 넣습니다. [원본에서 고친 줄](docs/bareum/원본-고친-줄.tsv)에 파일별로 적었습니다.
 
 - `macos/Sources/TailRemote/`: 30개, `macos/Sources/VirtualDisplay/`: 2개, `macos/Tests/HostHTTPServerTests/`: 11개. 이 파일들에
   저희가 더한 줄은 모두 `// Bareum`으로 끝납니다
@@ -105,7 +107,8 @@ TailRemote `28e6ea6`에서 Bareum Remote 1.3.0과 Windows 시험판까지 바뀐
 
 - `.github/FUNDING.yml`. TailRemote 개발자를 후원하는 단추입니다
 - `.github/workflows/close-prs.yml`은 TailRemote 이름으로 외부 PR에 댓글을 달고 닫던 자동화입니다.
-- `.github/workflows/build-windows.yml`과 `.github/workflows/release.yml`은 TailRemote 산출물을 만들던 자동화입니다.
+- `.github/workflows/build-windows.yml`은 TailRemote 산출물을 만들던 자동화입니다. 같은 일을 하던 `.github/workflows/release.yml`은 Bareum Remote의
+  릴리스를 만드는 워크플로로 새로 썼습니다.
 
 직접 확인하는 명령은 다음과 같습니다.
 

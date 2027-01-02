@@ -81,7 +81,7 @@ final class BareumIdentityTests: XCTestCase {
             if path == "/api/status" {
                 XCTAssertEqual(response.status, 200)
                 let json = try XCTUnwrap(JSONSerialization.jsonObject(with: response.body) as? [String: Any])
-                XCTAssertEqual((json["bareum"] as? [String: Any])?["version"] as? String, "1.3.0")
+                XCTAssertEqual((json["bareum"] as? [String: Any])?["version"] as? String, "1.3.1")
             } else { XCTAssertGreaterThanOrEqual(response.status, 400) }
         }
         let model = HubViewModel(host: host, onSyncTailnet: { $0() }, onOpenPeer: { _ in },

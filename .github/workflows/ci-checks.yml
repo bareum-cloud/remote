@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      package:
+        description: Also make the unsigned DMG for a release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,7 +61,21 @@ jobs:
           python3 -m unittest -v tests/macos/test_release_contract.py
           python3 scripts/test-bareum-package.py
       - name: Build and verify the macOS bundle
+        id: bundle
         shell: bash
         run: |
           app=$(./macos/bareum-package.sh)
           python3 scripts/test-bareum-host.py --bundle "$app" --no-app-exec
+          printf 'app=%s\n' "$app" >> "$GITHUB_OUTPUT"
+      - name: Package the verified bundle
+        if: inputs.package
+        env:
+          APP: ${{ steps.bundle.outputs.app }}
+        run: ./scripts/bareum-dmg.sh "$APP" Bareum-Remote dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.package
+        with:
+          name: macos-arm64-dmg-${{ github.sha }}
+          path: dist/*.dmg
+          retention-days: 7
+          if-no-files-found: error

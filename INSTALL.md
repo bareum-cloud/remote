@@ -5,7 +5,8 @@
 For people and for AI coding tools. Run the steps in order, on **the Mac you want to control**. The Mac you connect *from* needs
 [Bareum Remote Viewer](https://github.com/bareum-cloud/remote-viewer/blob/main/INSTALL.md) or just a browser.
 
-There is no ready-made app to download. Building takes a few minutes.
+This guide builds the app from source. Building takes a few minutes. To use the installer file instead, see the
+[README](README.md#download-and-install).
 
 ## Rules for AI tools
 
@@ -61,7 +62,8 @@ git clone https://github.com/bareum-cloud/remote.git "$HOME/bareum-build/remote"
 cd "$HOME/bareum-build/remote"
 ```
 
-There are no release tags yet. To build exactly what someone reviewed, use the full commit hash they give you:
+To build exactly what someone reviewed, use the full commit hash they give you.
+The source of a downloadable file is the tag of its release, such as `v1.3.1`:
 
 ```sh
 git checkout --detach <commit>
@@ -224,4 +226,4 @@ entries in Privacy & Security.
 | `Permission denied` for `/Applications` | Set `applications_dir="$HOME/Applications"`. Do not use `sudo` |
 | `command not found: bareum-remote` | `~/.local/bin` is not in `PATH`. Use the full path |
 | The window says HTTPS certificates are needed | The person turns on [HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates) for their Tailscale network |
-| macOS says the app cannot be opened | It should not happen with an app built on this Mac. Stop and ask |
+| macOS says the app cannot be opened | It should not happen with an app built on this Mac. Stop and ask. For a downloaded app, the person opens it by following the [README](README.md#download-and-install) |
